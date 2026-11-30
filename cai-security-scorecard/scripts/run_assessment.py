@@ -115,8 +115,9 @@ def main() -> int:
     args = parser.parse_args()
 
     config = json.loads(Path(args.config).read_text(encoding="utf-8"))
-    if config.get("workflow_data_dir"):
-        os.environ["WORKFLOW_DATA_DIRECTORY"] = os.path.expandvars(config["workflow_data_dir"])
+    data_dir = os.path.expandvars(config.get("workflow_data_dir", ""))
+    if data_dir and "$" not in data_dir:
+        os.environ["WORKFLOW_DATA_DIRECTORY"] = data_dir
     assessment_id = resolve_assessment_id(config["assessment_id"])
     print(f"Assessment {assessment_id} — {config['application_name']} ({args.mode})")
 
