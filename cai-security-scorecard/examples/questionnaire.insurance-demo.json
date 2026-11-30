@@ -1,0 +1,23 @@
+{
+  "respondent": "Workshop platform owner",
+  "role": "CAI workbench admin",
+  "date": "2026-12-01",
+  "answers": [
+    {"check_id": "IAM-01", "answer": "yes", "evidence": "CDP tenant federated to Okta, MFA policy OKTA-MFA-01", "justification": ""},
+    {"check_id": "IAM-07", "answer": "no", "evidence": "", "justification": "Workflow UI uses a personal CDSW_API_KEY with no expiry"},
+    {"check_id": "IAM-08", "answer": "partial", "evidence": "Trino uses WORKLOAD_PASSWORD of the demo user", "justification": ""},
+    {"check_id": "NET-04", "answer": "no", "evidence": "", "justification": "Runtimes have open egress (Gemini, ntfy.sh)"},
+    {"check_id": "SEC-05", "answer": "partial", "evidence": "Gemini key shared across demos, budget alert on project", "justification": ""},
+    {"check_id": "SCM-04", "answer": "yes", "evidence": "", "justification": ""},
+    {"check_id": "SCM-06", "answer": "no", "evidence": "", "justification": ""},
+    {"check_id": "DAT-03", "answer": "partial", "evidence": "Ranger policy insurance_leo_trino grants SELECT on schema, not columns", "justification": ""},
+    {"check_id": "DAT-04", "answer": "yes", "evidence": "S3 SSE-KMS on data lake bucket", "justification": ""},
+    {"check_id": "DAT-07", "answer": "no", "evidence": "", "justification": ""},
+    {"check_id": "OPS-01", "answer": "no", "evidence": "", "justification": "Traces only in Agent Studio UI"},
+    {"check_id": "OPS-02", "answer": "no", "evidence": "", "justification": ""},
+    {"check_id": "OPS-03", "answer": "partial", "evidence": "PRE-GUARDRAILS-BASELINE.md run manually before deploy", "justification": ""},
+    {"check_id": "OPS-04", "answer": "no", "evidence": "", "justification": ""},
+    {"check_id": "OPS-05", "answer": "no", "evidence": "", "justification": ""},
+    {"check_id": "OPS-06", "answer": "yes", "evidence": "Workbench backup enabled", "justification": ""}
+  ]
+}

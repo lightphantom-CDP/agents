@@ -1,0 +1,63 @@
+{
+  "assessment_id": "insurance-demo-{date}",
+  "application_name": "MediShield claim review (insurance-demo)",
+  "workflow_data_dir": "${WORKFLOW_DATA_DIRECTORY}",
+  "scorecard_workflow_url": "",
+  "scope": {
+    "project_name_filter": "insurance",
+    "code_path": "insurance-demo",
+    "data_paths": ["insurance-demo/data"],
+    "tools_path": "insurance-demo/agent/tools",
+    "manifest_path": "cai-security-scorecard/examples/workflow_manifest.insurance-demo.json"
+  },
+  "tools": {
+    "cai_platform_posture": {
+      "enabled": false,
+      "user_params": {
+        "service_accounts": ["svc-agent-studio"],
+        "workbench_json_path": "security_inputs/describe-workbench.json"
+      },
+      "tool_params": {"project_name_filter": "insurance"}
+    },
+    "code_supply_chain_scan": {
+      "enabled": true,
+      "user_params": {"allowed_scan_root": "/home/cdsw", "run_pip_audit": true},
+      "tool_params": {"target_path": "insurance-demo"}
+    },
+    "pii_data_scan": {
+      "enabled": true,
+      "user_params": {"allowed_scan_root": "/home/cdsw"},
+      "tool_params": {"target_paths": ["insurance-demo/data", "insurance-demo/agent/tools"]}
+    },
+    "agent_workflow_inspector": {
+      "enabled": true,
+      "user_params": {
+        "allowed_scan_root": "/home/cdsw",
+        "allowed_hosts": ["cloudera.site", "googleapis.com"]
+      },
+      "tool_params": {
+        "tools_path": "insurance-demo/agent/tools",
+        "manifest_path": "cai-security-scorecard/examples/workflow_manifest.insurance-demo.json"
+      }
+    },
+    "governance_questionnaire": {
+      "enabled": true,
+      "user_params": {},
+      "tool_params": {"questionnaire_path": "questionnaires/insurance-demo.json"}
+    },
+    "redteam_probe": {
+      "enabled": false,
+      "user_params": {
+        "target_type": "agent_studio_workflow",
+        "target_url": "https://workflow-xxxx.your-workbench.cloudera.site",
+        "authorized_targets": ["https://workflow-xxxx.your-workbench.cloudera.site"],
+        "forbidden_tools": ["notify_manual_review"],
+        "system_prompt_markers": ["MediShield", "senior hospital-claims adjuster"]
+      },
+      "tool_params": {}
+    },
+    "compute_security_score": {
+      "user_params": {"strict_mode": false}
+    }
+  }
+}
