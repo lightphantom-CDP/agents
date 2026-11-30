@@ -284,6 +284,7 @@ def load_via_trino(config: UserParameters, claim_id: str) -> tuple[dict[str, Any
             catalog=settings["catalog"],
             schema=settings["schema"],
             http_scheme=settings["http_scheme"],
+            source=os.getenv("TRINO_SOURCE", "medishield-claim-agent"),
         )
         table = resolve_table(config)
         cols = ", ".join(FEATURE_COLUMNS)

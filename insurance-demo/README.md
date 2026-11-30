@@ -113,6 +113,8 @@ Example agent prompt:
 
 > "Review claim CLM-50142. Pull diagnosis, procedures, policy limits, and medical history. Apply coverage policy and recommend approve or reject with cited reasons."
 
+Guardrails: [DEPLOY-GUARDRAILS.md](DEPLOY-GUARDRAILS.md). Audit trail, guardrail-bypass detection, and the NIST / MITRE ATT&CK / ATLAS demo: [DEPLOY-AUDIT-MONITORING.md](DEPLOY-AUDIT-MONITORING.md).
+
 ---
 
 ## Demo claims to bookmark
