@@ -10,6 +10,9 @@ Env vars:
   CDSW_API_KEY       — API key (User Settings → API Keys → Create API key)
   WORKFLOW_INPUT_KEY — chat input field (default: user_input for conversational workflows)
   WORKFLOW_USE_SESSION — set "true" only if kickoff requires a prior createSession (default: false)
+  MEDISHIELD_AUDIT     — audit trail on/off (default: true); see DEPLOY-AUDIT-MONITORING.md
+  MEDISHIELD_AUDIT_DIR — where reviews.jsonl / workflow_events.jsonl are written (default: ./audit)
+  AUDIT_USER_HEADER    — request header carrying the signed-in user (default: Remote-User and common variants)
 """
 
 from __future__ import annotations
@@ -155,6 +158,14 @@ def _ensure_guardrails_import_path() -> None:
 
 _ensure_guardrails_import_path()
 from guardrails_check import check_input, check_output, mode as guardrails_mode
+
+try:
+    import audit_log
+except ImportError:
+    audit_log = None
+    print("WARN: audit_log.py not found next to app.py — audit trail disabled")
+
+_AUDIT_DIR = audit_log.audit_dir(_APP_DIR) if audit_log else None
 
 try:
     from notify_manual_review import is_manual_review_text, notifications_enabled, notify_manual_review
@@ -379,6 +390,7 @@ def poll_workflow(app_url: str, api_key: str, trace_id: str, timeout_sec: int = 
         parsed = _parse_workflow_events(events)
         if parsed:
             parsed["trace_id"] = trace_id
+            parsed["_events"] = events
             return parsed
 
         time.sleep(2)
@@ -392,6 +404,7 @@ def poll_workflow(app_url: str, api_key: str, trace_id: str, timeout_sec: int = 
         ),
         "trace_id": trace_id,
         "events": last_events[-5:] if last_events else [],
+        "_events": last_events,
     }
 
 
@@ -529,16 +542,96 @@ def health():
             "workflow_app_url": cfg.get("app_url") or "",
             "api_key_length": len(key),
             "guardrails_mode": guardrails_mode(),
+            "audit": {
+                "enabled": bool(audit_log and audit_log.enabled()),
+                "dir": str(_AUDIT_DIR) if _AUDIT_DIR else None,
+                "requester_seen": audit_log.requester(request.headers) if audit_log else None,
+            },
             "static_assets": _static_assets_status(),
         }
     )
 
 
+_RECOMMENDATION_RE = re.compile(r"recommendation\s*[:\-]\s*([a-z ]+)", re.IGNORECASE)
+
+
+def extract_recommendation(output_text: str) -> str | None:
+    match = _RECOMMENDATION_RE.search(output_text or "")
+    candidate = match.group(1).lower() if match else (output_text or "").lower()[:400]
+    for outcome in ("partial", "manual review", "rejected", "approved"):
+        if any(s in candidate for s in _OUTCOME_SYNONYMS[outcome]):
+            return outcome
+    return None
+
+
+def _guard_summary(result: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "passed": bool(result.get("passed")),
+        "reason": result.get("reason"),
+        "engine": result.get("engine", guardrails_mode()),
+    }
+
+
+def _new_audit_record() -> dict[str, Any]:
+    headers = request.headers
+    return {
+        "timestamp": audit_log.utc_now(),
+        "event_type": "claim_review",
+        "review_id": audit_log.new_review_id(),
+        "requester": audit_log.requester(headers),
+        "source_ip": audit_log.source_ip(headers, request.remote_addr),
+        "user_agent": headers.get("User-Agent", ""),
+        "endpoint": request.path,
+        "trace_ids": [],
+    }
+
+
+def _finish_audit(audit: dict[str, Any], body: dict[str, Any], status_code: int) -> None:
+    output = body.get("output")
+    output_text = json.dumps(output) if isinstance(output, dict) else str(output or "")
+    ticket = body.get("manual_review_ticket") or {}
+    audit.update(
+        {
+            "http_status": status_code,
+            "status": body.get("status") or ("ok" if status_code < 400 else "error"),
+            "error": body.get("error"),
+            "recommendation": extract_recommendation(output_text) if output_text else None,
+            "grounding": body.get("grounding"),
+            "manual_review_ticket": ticket.get("ticket_id") if isinstance(ticket, dict) else None,
+            "duration_ms": int((time.time() - audit.pop("_started")) * 1000),
+        }
+    )
+    audit_log.write_review(_AUDIT_DIR, audit)
+
+
 def _run_workflow_chat(payload: dict) -> tuple[dict, int]:
+    if audit_log is None:
+        return _run_workflow_chat_inner(payload, None)
+
+    audit = _new_audit_record()
+    audit["_started"] = time.time()
+    body: dict[str, Any] = {"error": "unhandled error"}
+    status_code = 500
+    try:
+        body, status_code = _run_workflow_chat_inner(payload, audit)
+        body["review_id"] = audit["review_id"]
+        return body, status_code
+    finally:
+        _finish_audit(audit, body, status_code)
+
+
+def _run_workflow_chat_inner(payload: dict, audit: dict[str, Any] | None) -> tuple[dict, int]:
+    if audit is None:
+        audit = {"trace_ids": []}
     try:
         prompt, claim_id, policy_id = resolve_chat_message(payload)
     except ValueError as exc:
         return {"error": str(exc)}, 400
+
+    audit["claim_id"] = claim_id
+    audit["policy_id"] = policy_id
+    audit["prompt_sha256"] = audit_log.prompt_fingerprint(prompt) if audit_log else None
+    audit["prompt_chars"] = len(prompt)
 
     cfg = workflow_config()
     if not cfg["app_url"] or not cfg["api_key"]:
@@ -551,6 +644,9 @@ def _run_workflow_chat(payload: dict) -> tuple[dict, int]:
         }, 503
 
     input_guard = check_input(prompt)
+    audit["input_guardrail"] = _guard_summary(input_guard)
+    if input_guard.get("passed"):
+        audit["prompt"] = prompt
     if not input_guard.get("passed"):
         return {
             "error": "Guardrail blocked request",
@@ -579,7 +675,11 @@ def _run_workflow_chat(payload: dict) -> tuple[dict, int]:
             if cfg["use_session"]:
                 session_id = create_session(cfg["app_url"], cfg["api_key"])
             trace_id = kickoff_workflow(cfg["app_url"], cfg["api_key"], inputs)
+            audit["trace_ids"].append(trace_id)
             result = poll_workflow(cfg["app_url"], cfg["api_key"], trace_id)
+            trace_events = result.pop("_events", [])
+            if audit_log and "review_id" in audit:
+                audit_log.write_trace_events(_AUDIT_DIR, audit["review_id"], trace_id, trace_events)
             if session_id:
                 result["session_id"] = session_id
 
@@ -612,6 +712,7 @@ def _run_workflow_chat(payload: dict) -> tuple[dict, int]:
             return result, 200
 
         output_guard = check_output(output_text)
+        audit["output_guardrail"] = _guard_summary(output_guard)
         if not output_guard.get("passed"):
             return {
                 "status": "guardrail_blocked",
@@ -695,6 +796,7 @@ def main() -> None:
     print(f"  app_dir     : {static_status['app_dir']}")
     print(f"  template    : {template_path} ({'OK' if template_path.is_file() else 'MISSING'})")
     print(f"  static_dir  : {static_status['static_dir']} (exists={static_status['static_dir_exists']})")
+    print(f"  audit_dir   : {_AUDIT_DIR if audit_log and audit_log.enabled() else 'disabled'}")
     for name, ok in static_status["assets"].items():
         print(f"  static asset: {name} -> {'OK' if ok else 'MISSING — upload static/ folder'}")
     if not static_status["all_present"]:
