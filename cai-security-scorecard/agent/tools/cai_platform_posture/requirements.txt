@@ -1,0 +1,3 @@
+pydantic==2.14.4
+# cmlapi ships with CAI runtimes; if missing install it from your workbench:
+#   pip install https://$CDSW_DOMAIN/api/v2/python.tarball

@@ -1,0 +1,3 @@
+pydantic==2.14.4
+# Optional, adds PERSON / LOCATION detection (needs a spaCy model download):
+# presidio-analyzer==2.2.366

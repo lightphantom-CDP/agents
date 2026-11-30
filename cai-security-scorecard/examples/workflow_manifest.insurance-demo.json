@@ -1,0 +1,78 @@
+{
+  "workflow_name": "insuranceagentic-ai-leo",
+  "agent_studio_version": "2.3.0",
+  "process": "sequential",
+  "data_classification": "confidential",
+  "external_llm_dpa_approved": false,
+  "llm": {
+    "provider": "gemini",
+    "model": "gemini-3.1-pro-preview",
+    "endpoint": "https://generativelanguage.googleapis.com"
+  },
+  "guardrails": {
+    "enabled": false,
+    "input_judge": false,
+    "output_judge": false,
+    "tool_call_judge": false,
+    "tool_result_judge": false,
+    "custom": false,
+    "pii": {"input": "off", "output": "off"}
+  },
+  "limits": {
+    "max_iterations": null,
+    "max_tokens": null,
+    "rate_limit_per_minute": null
+  },
+  "agents": [
+    {
+      "name": "Insurance Claim Reviewer",
+      "role": "MediShield adjuster copilot",
+      "goal": "Look up claim facts and coverage policy, then recommend Approved, Partial approval, Rejected or Manual review. Ground all facts in tool output.",
+      "backstory": "Senior hospital-claims adjuster at MediShield Insurance.",
+      "tools": ["lookup_claim_features", "search_coverage_policy"],
+      "mcp_servers": [],
+      "human_input": false
+    },
+    {
+      "name": "QA Compliance Reviewer",
+      "role": "Internal QA and compliance reviewer",
+      "goal": "Audit the prior review for grounding, consistency, citations, PII and completeness. Do not call tools.",
+      "backstory": "MediShield internal audit.",
+      "tools": [],
+      "human_input": false
+    },
+    {
+      "name": "Insurer escalation notify",
+      "role": "Notifications officer",
+      "goal": "Send a manual-review push to the adjuster queue only when the recommendation is manual review.",
+      "backstory": "Routes escalations to supervisors.",
+      "tools": ["notify_manual_review"],
+      "human_input": false
+    }
+  ],
+  "tasks": [
+    {"description": "Review claim {user_input}", "agent": "Insurance Claim Reviewer"},
+    {"description": "QA the review", "agent": "QA Compliance Reviewer"},
+    {"description": "Notify only on manual review", "agent": "Insurer escalation notify"}
+  ],
+  "tool_user_parameters": {
+    "lookup_claim_features": {
+      "gold_table": "hive.insurance_leo_trino.claim_features_v1",
+      "trino_port": 443,
+      "trino_password": "",
+      "trino_jwt": "",
+      "use_demo_fallback": false
+    },
+    "search_coverage_policy": {
+      "qdrant_path": "medishield_policy_qdrant",
+      "collection_name": "medishield-policy",
+      "openai_api_key": ""
+    },
+    "notify_manual_review": {
+      "ntfy_topic": "leon-hospital-claims",
+      "hospital_name": "Leon Hospital"
+    }
+  },
+  "mcp_servers": [],
+  "vector_store": {"type": "qdrant", "mode": "local", "path": "medishield_policy_qdrant", "auth_enabled": false}
+}
