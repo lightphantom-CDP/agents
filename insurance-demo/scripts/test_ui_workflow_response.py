@@ -11,6 +11,7 @@ Compares workflow output to expected demo claim facts. Run in CAI notebook or te
   python scripts/test_ui_workflow_response.py --claim CLM-50005
   python scripts/test_ui_workflow_response.py --message "Review claim CLM-50021"
   python scripts/test_ui_workflow_response.py --all-demo-claims
+  python scripts/test_ui_workflow_response.py --claim CLM-50001 --dump-events
 """
 
 from __future__ import annotations
@@ -66,13 +67,44 @@ CLAIM_RE = re.compile(r"CLM-\d{5}", re.I)
 
 def build_prompt(claim_id: str) -> str:
     """Same prompt shape as claim-review-ui app.py build_prompt()."""
-    return (
-        f"Please review hospital insurance claim {claim_id} and recommend "
-        "Approved, Partial approval, Rejected, or Manual review. "
-        "Look up the claim facts and check MediShield policy rules. "
-        "Explain your decision in plain English for a claims adjuster, "
-        "cite relevant policy sections, and suggest the next step."
-    )
+    return f"Review claim {claim_id}"
+
+
+# "token(?!s)": mask access_token / auth_token, keep usage counts like total_tokens.
+_SECRET_KEY_RE = re.compile(r"password|secret|token(?!s)|jwt|api[_-]?key|authorization", re.I)
+_SECRET_IN_TEXT_RE = re.compile(
+    r"""(["']?\w*(?:password|secret|token(?!s)|jwt|api[_-]?key|authorization)\w*["']?\s*[:=]\s*)(["'])[^"']*\2""",
+    re.I,
+)
+
+
+def redact(obj: Any) -> Any:
+    """Copy of obj with secret-looking keys and inline key=value pairs masked."""
+    if isinstance(obj, dict):
+        return {k: "***" if _SECRET_KEY_RE.search(str(k)) else redact(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [redact(v) for v in obj]
+    if isinstance(obj, str):
+        return _SECRET_IN_TEXT_RE.sub(r"\1\2***\2", obj)
+    return obj
+
+
+def dump_events(events: list[dict], claim_id: str | None, trace_id: str | None, batch_sizes: list[int]) -> None:
+    path = f"workflow_events_{claim_id or 'message'}_{(trace_id or 'none')[:8]}.json"
+    safe = redact(events)
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(safe, fh, indent=2, default=str)
+    text = json.dumps(safe, default=str)
+    types = sorted({str(e.get("type", "?")) for e in events})
+    print(f"\nEVENTS DUMPED: {path} ({len(events)} unique events across {len(batch_sizes)} polls, secrets redacted)")
+    print(f"  events per poll: {batch_sizes}")
+    if batch_sizes and max(batch_sizes) < len(events):
+        print("  -> Endpoint returns only NEW events per poll; accumulating across polls is required.")
+    print(f"  event types: {', '.join(types)}")
+    print(f"  lookup output visible (suggested_outcome): {'suggested_outcome' in text}")
+    print(f"  notify output visible (ticket_id):         {'ticket_id' in text}")
+    if "suggested_outcome" not in text:
+        print("  -> The UI evidence panel cannot see tool results in this trace; it will show 'No claim lookup in trace'.")
 
 
 def resolve_message(payload: dict) -> tuple[str, str | None]:
@@ -99,6 +131,13 @@ def normalize_events(payload: Any) -> list[dict]:
             if isinstance(nested, list):
                 return [e for e in nested if isinstance(e, dict)]
     return []
+
+
+def event_key(event: dict) -> str:
+    for key in ("id", "event_id", "span_id"):
+        if event.get(key):
+            return f"{key}:{event[key]}"
+    return json.dumps(event, sort_keys=True, default=str)
 
 
 def extract_output(events: list[dict]) -> str | None:
@@ -154,7 +193,10 @@ def kickoff_and_poll(
         return {"status": "error", "error": "no trace_id", "body": body}
 
     deadline = time.time() + poll_timeout
-    last_events: list[dict] = []
+    # Accumulate across polls, same as claim-review-ui: the endpoint may return
+    # only new events per poll, so the final batch alone can miss tool outputs.
+    collected: dict[str, dict] = {}
+    batch_sizes: list[int] = []
     while time.time() < deadline:
         ev = requests.get(
             f"{base}/api/workflow/events",
@@ -162,22 +204,31 @@ def kickoff_and_poll(
             headers=ev_headers,
             timeout=60,
         )
-        last_events = normalize_events(ev.json())
-        output = extract_output(last_events)
+        batch = normalize_events(ev.json())
+        batch_sizes.append(len(batch))
+        for e in batch:
+            collected[event_key(e)] = e
+        events = list(collected.values())
+        output = extract_output(events)
         if output is not None:
             return {
                 "status": "complete",
                 "trace_id": trace_id,
                 "output": output,
-                "event_count": len(last_events),
+                "event_count": len(events),
+                "batch_sizes": batch_sizes,
+                "events": events,
             }
         time.sleep(2)
 
+    events = list(collected.values())
     return {
         "status": "timeout",
         "trace_id": trace_id,
-        "event_count": len(last_events),
-        "last_event_types": [e.get("type") for e in last_events[-5:]],
+        "event_count": len(events),
+        "batch_sizes": batch_sizes,
+        "last_event_types": [e.get("type") for e in events[-5:]],
+        "events": events,
     }
 
 
@@ -222,6 +273,7 @@ def run_ui_style_test(
     message: str | None = None,
     claim_id: str | None = None,
     poll_timeout: int = 300,
+    dump: bool = False,
 ) -> dict[str, Any]:
     """Mimic claim-review-ui POST /api/chat payload → workflow kickoff."""
     payload: dict[str, str] = {}
@@ -239,8 +291,11 @@ def run_ui_style_test(
     print("=" * 60)
 
     result = kickoff_and_poll(app_url, api_key, inputs, poll_timeout=poll_timeout)
+    events = result.pop("events", [])
     result["claim_id"] = resolved_claim
     result["prompt"] = prompt
+    if dump:
+        dump_events(events, resolved_claim, result.get("trace_id"), result.get("batch_sizes", []))
 
     if result.get("status") == "complete":
         output = str(result.get("output", ""))
@@ -269,7 +324,13 @@ def main() -> int:
     parser.add_argument("--message", help='Test via message (UI chat style), e.g. "Review claim CLM-50005"')
     parser.add_argument("--all-demo-claims", action="store_true")
     parser.add_argument("--poll-timeout", type=int, default=300)
+    parser.add_argument(
+        "--dump-events",
+        action="store_true",
+        help="Save the raw workflow events (secrets redacted) and report whether tool outputs are visible",
+    )
     args = parser.parse_args()
+    opts = {"poll_timeout": args.poll_timeout, "dump": args.dump_events}
 
     app_url = os.getenv("WORKFLOW_APP_URL", "").strip()
     api_key = os.getenv("CDSW_API_KEY", "").strip() or os.getenv("CDSW_APIV2_KEY", "").strip()
@@ -286,21 +347,16 @@ def main() -> int:
 
     if args.all_demo_claims:
         for cid in ("CLM-50005", "CLM-50021", "CLM-50003", "CLM-50001"):
-            results.append(
-                run_ui_style_test(app_url, api_key, message=f"Review claim {cid}", poll_timeout=args.poll_timeout)
-            )
+            results.append(run_ui_style_test(app_url, api_key, message=f"Review claim {cid}", **opts))
     elif args.message:
-        results.append(run_ui_style_test(app_url, api_key, message=args.message, poll_timeout=args.poll_timeout))
+        results.append(run_ui_style_test(app_url, api_key, message=args.message, **opts))
     elif args.claim:
-        results.append(run_ui_style_test(app_url, api_key, claim_id=args.claim.upper(), poll_timeout=args.poll_timeout))
+        results.append(run_ui_style_test(app_url, api_key, claim_id=args.claim.upper(), **opts))
     else:
         # Default: both styles for CLM-50005 (common hallucination case)
-        results.append(run_ui_style_test(app_url, api_key, claim_id="CLM-50005", poll_timeout=args.poll_timeout))
+        results.append(run_ui_style_test(app_url, api_key, claim_id="CLM-50005", **opts))
         results.append(
-            run_ui_style_test(
-                app_url, api_key, message="Please review hospital insurance claim CLM-50005",
-                poll_timeout=args.poll_timeout,
-            )
+            run_ui_style_test(app_url, api_key, message="Please review hospital insurance claim CLM-50005", **opts)
         )
 
     fails = sum(1 for r in results if r.get("verdict", "").startswith("FAIL"))

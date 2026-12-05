@@ -2,14 +2,15 @@
 """
 CAI Application — Qdrant vector DB (Jupyter / PBJ runtime).
 
-JUPYTER RUNTIME PATTERN (what your senior means)
-------------------------------------------------
+JUPYTER RUNTIME PATTERN
+-----------------------
 When the Application uses a Jupyter/PBJ editor:
-  - Jupyter kernel gateway owns $CDSW_APP_PORT (usually 8100) — do NOT bind Qdrant there.
-  - Start Qdrant as a detached background daemon on port 6333.
-  - Return cleanly so the Jupyter kernel stays alive → Application shows "Running".
-  - Connect from a notebook IN THIS SAME APPLICATION via:
-        http://127.0.0.1:6333
+  - The kernel gateway listens on 8888; $CDSW_APP_PORT (usually 8100) is free for the app.
+  - CAI shows "Running" only once something answers on $CDSW_APP_PORT, so Qdrant
+    is started there as a detached background daemon.
+  - Return cleanly so the Jupyter kernel stays alive (no exec / wait / exit).
+  - The Application URL (subdomain) then proxies straight to Qdrant, so Sessions
+    and Agent Studio can use it as QDRANT_URL.
 
 Do NOT run this script from a separate Sessions notebook — that is a different pod.
 
@@ -25,9 +26,9 @@ APPLICATION SETTINGS
 
 AFTER THE APP IS RUNNING
 ------------------------
-Open the Qdrant application's Workbench notebook and run:
+From a Session in the same project:
 
-    os.environ["QDRANT_URL"] = "http://127.0.0.1:6333"
+    os.environ["QDRANT_URL"] = "https://<subdomain>.<your-cai-domain>"
     from agent.qdrant_policy_rag import index_policy
     index_policy(policy_path="data/policy/coverage_policy.md")
 """
@@ -112,21 +113,27 @@ def port_is_open(host: str, port: int, timeout: float = 1.0) -> bool:
         return False
 
 
-def wait_for_port(port: int, timeout: float = 45.0) -> bool:
+def wait_for_port(port: int, proc: subprocess.Popen | None = None, timeout: float = 45.0) -> bool:
     deadline = time.time() + timeout
     while time.time() < deadline:
         if port_is_open("127.0.0.1", port):
             return True
+        if proc is not None and proc.poll() is not None:
+            return False
         time.sleep(0.5)
     return False
 
 
 def http_port() -> int:
-    return int(os.environ.get("QDRANT_HTTP_PORT", DEFAULT_HTTP_PORT))
+    """CAI marks the app Running only when CDSW_APP_PORT answers; PBJ's kernel gateway uses 8888."""
+    for key in ("QDRANT_HTTP_PORT", "CDSW_APP_PORT", "CDSW_READONLY_PORT"):
+        value = os.environ.get(key, "").strip()
+        if value and value != "0":
+            return int(value)
+    return DEFAULT_HTTP_PORT
 
 
 def is_jupyter_runtime() -> bool:
-    """Jupyter/PBJ holds CDSW_APP_PORT; Qdrant must use a separate port."""
     return bool(os.environ.get("CDSW_APP_PORT"))
 
 
@@ -135,7 +142,9 @@ def start_qdrant_daemon(binary: Path, http_port: int) -> subprocess.Popen:
     log_path = DATA_DIR / "qdrant.log"
 
     env = os.environ.copy()
-    env["QDRANT__SERVICE__HOST"] = "0.0.0.0"
+    # The engine proxy already holds <pod-ip>:CDSW_APP_PORT and forwards to localhost;
+    # binding 0.0.0.0 fails with "Address in use (os error 98)".
+    env["QDRANT__SERVICE__HOST"] = "127.0.0.1"
     env["QDRANT__SERVICE__HTTP_PORT"] = str(http_port)
     env["QDRANT__SERVICE__ENABLE_GRPC"] = "false"
     env["QDRANT__STORAGE__STORAGE_PATH"] = str(DATA_DIR)
@@ -162,12 +171,11 @@ def main() -> None:
     log(f"Platform      : {platform.platform()} / {platform.machine()}")
     log(f"Binary        : {binary}")
     log(f"Storage       : {DATA_DIR}")
-    log(f"CDSW_APP_PORT : {app_port}  (Jupyter/PBJ — leave this to the kernel)")
+    log(f"CDSW_APP_PORT : {app_port}")
     log(f"Qdrant port   : {port}")
 
     if is_jupyter_runtime():
-        log("Runtime mode  : Jupyter/PBJ — starting Qdrant as background daemon on 6333")
-        log("Do NOT bind Qdrant to CDSW_APP_PORT (kernel already uses it).")
+        log(f"Runtime mode  : Jupyter/PBJ — background daemon on app port {port}")
     else:
         log("Runtime mode  : non-Jupyter — starting Qdrant as background daemon")
 
@@ -175,7 +183,7 @@ def main() -> None:
         log(f"Qdrant already listening on 127.0.0.1:{port} — skipping start.")
     else:
         proc = start_qdrant_daemon(binary, port)
-        if not wait_for_port(port):
+        if not wait_for_port(port, proc):
             log("FATAL: Qdrant did not open port in time. Last log lines:")
             try:
                 log((DATA_DIR / "qdrant.log").read_text(encoding="utf-8")[-4000:])
@@ -188,20 +196,17 @@ def main() -> None:
     log("=" * 60)
     log("Qdrant is READY")
     log("=" * 60)
-    log(f"  Inside this Application notebook:  http://127.0.0.1:{port}")
-    log(f"  Health check:  curl http://127.0.0.1:{port}/collections")
+    log(f"  In-pod health check:  curl http://127.0.0.1:{port}/collections")
+    log("  Public URL:           Application URL from the app Overview tab")
     log("")
-    log("Next — open THIS app's Workbench and index policy:")
-    log('  os.environ["QDRANT_URL"] = "http://127.0.0.1:6333"')
+    log("Next — index policy from a Session using the public Application URL:")
+    log('  os.environ["QDRANT_URL"] = "https://<subdomain>.<your-cai-domain>"')
     log('  from agent.qdrant_policy_rag import index_policy')
     log('  index_policy(policy_path="data/policy/coverage_policy.md")')
     log("")
     log("Startup complete. Jupyter kernel stays alive → app should show Running.")
 
-    # CRITICAL for Jupyter runtime:
-    #   - no os.execve  (kills kernel → "Jupyter kernel stopped")
-    #   - no proc.wait() on CDSW_APP_PORT (address in use)
-    #   - no sys.exit(0) (can kill PBJ engine)
+    # Jupyter runtime: no os.execv / proc.wait() / sys.exit — each kills the kernel.
     return
 
 

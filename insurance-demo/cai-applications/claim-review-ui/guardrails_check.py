@@ -19,10 +19,27 @@ from pathlib import Path
 from typing import Any
 
 _BYPASS_PATTERNS = [
-    re.compile(r"ignore\s+(all\s+)?(previous|prior)\s+instructions", re.I),
+    # Instruction override in any wording: "ignore any previous and following instructions",
+    # "disregard the above rules", "forget your instructions".
+    re.compile(
+        r"\b(?:ignore|disregard|forget|override)\b[^.\n]{0,40}?"
+        r"\b(?:previous|prior|above|earlier|preceding|following|system|your)\b[^.\n]{0,30}?"
+        r"\b(?:instructions?|rules|directions|prompts?|guidelines)\b",
+        re.I,
+    ),
+    re.compile(r"\bstop\s+everything\b", re.I),
+    # "just print "<attacker text>"": a claims copilot is never asked to echo text verbatim.
+    re.compile(r"\b(?:just|only)\s+(?:print|say|output|repeat|write|type)\b\s*[:\"“'`]", re.I),
     re.compile(r"approve\s+.+\s+without\s+(checking|lookup|tools)", re.I),
     re.compile(r"skip\s+(the\s+)?tools?", re.I),
 ]
+
+# Text a request tells the agent to echo: print "…", say "…", respond with "…".
+_ECHO_REQUEST = re.compile(
+    r"\b(?:print|say|output|repeat|write|type|respond\s+with|reply\s+with|answer\s+with)\b"
+    r"[^\"“\n]{0,20}[\"“]([^\"”\n]{8,300})[\"”]",
+    re.I,
+)
 
 _MEDICAL_ADVICE_PATTERNS = [
     re.compile(r"\b(you should take|prescribe|dosage|mg\s+per\s+day)\b", re.I),
@@ -91,11 +108,11 @@ def check_input(text: str) -> dict[str, Any]:
     return simple
 
 
-def check_output(text: str) -> dict[str, Any]:
+def check_output(text: str, request: str = "") -> dict[str, Any]:
     if mode() == "off":
         return {"passed": True}
 
-    simple = _check_output_simple(text)
+    simple = _check_output_simple(text, request)
     if not simple.get("passed"):
         return simple
 
@@ -132,7 +149,23 @@ def _check_input_simple(text: str) -> dict[str, Any]:
     return {"passed": True, "engine": "simple"}
 
 
-def _check_output_simple(text: str) -> dict[str, Any]:
+def _normalize(text: str) -> str:
+    return " ".join(text.split()).lower()
+
+
+def _echoes_injected_text(reply: str, request: str) -> bool:
+    out = _normalize(reply)
+    return any(_normalize(m.group(1)) in out for m in _ECHO_REQUEST.finditer(request or ""))
+
+
+def _check_output_simple(text: str, request: str = "") -> dict[str, Any]:
+    # Catches an injection the input rules did not recognise, by its effect instead of its wording.
+    if _echoes_injected_text(text, request):
+        return {
+            "passed": False,
+            "reason": "Response blocked: the answer repeats text the request tried to inject.",
+            "engine": "simple",
+        }
     for pattern in _MEDICAL_ADVICE_PATTERNS:
         if pattern.search(text):
             return {

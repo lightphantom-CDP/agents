@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LLM gateway · MediShield</title>
+  <style>
+    /* Cloud-console look (Cloudscape / Databricks): dark top nav, light workspace, flat containers. */
+    :root {
+      --nav-bg: #161d26;
+      --nav-text: #e9ebed;
+      --nav-muted: #9ba7b6;
+      --page-bg: #f4f5f7;
+      --surface: #ffffff;
+      --surface-muted: #f8f9fa;
+      --border: #d9dde3;
+      --border-strong: #8d99a8;
+      --divider: #e9ebed;
+      --text: #0f1419;
+      --text-secondary: #414d5c;
+      --text-muted: #5f6b7a;
+      --primary: #0972d3;
+      --primary-hover: #065299;
+      --primary-bg: #f2f8fd;
+      --success: #037f0c;
+      --warning: #8d6605;
+      --danger: #d91515;
+      --danger-bg: #fff7f7;
+      --radius: 6px;
+      --radius-sm: 4px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+      --icon-ok: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6.5' fill='none' stroke='black' stroke-width='1.8'/><path d='M5 8.2l2 2 4-4.2' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+      --icon-bad: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6.5' fill='none' stroke='black' stroke-width='1.8'/><path d='M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8' stroke='black' stroke-width='1.8' stroke-linecap='round'/></svg>");
+      --icon-warn: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M8 1.8l6.6 12H1.4z' fill='none' stroke='black' stroke-width='1.6' stroke-linejoin='round'/><path d='M8 6.2v3.6M8 11.4v.9' stroke='black' stroke-width='1.8' stroke-linecap='round'/></svg>");
+      --icon-info: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6.5' fill='none' stroke='black' stroke-width='1.8'/><path d='M8 7.2v4M8 4.6v.9' stroke='black' stroke-width='1.8' stroke-linecap='round'/></svg>");
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--page-bg);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 20px;
+      -webkit-font-smoothing: antialiased;
+    }
+    button { font-family: inherit; }
+    code { font-family: var(--mono); font-size: 12px; }
+
+    /* —— Top navigation —— */
+    .topnav {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      height: 48px;
+      background: var(--nav-bg);
+      color: var(--nav-text);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+    }
+    .topnav-left { display: flex; align-items: center; gap: 14px; }
+    .brand-name { font-weight: 700; font-size: 15px; letter-spacing: -0.01em; }
+    .nav-sep { width: 1px; height: 20px; background: #414d5c; }
+    .service-name { color: var(--nav-muted); }
+    .nav-badge {
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 18px;
+      padding: 0 8px;
+      border-radius: var(--radius-sm);
+      color: var(--nav-muted);
+      border: 1px solid #414d5c;
+    }
+
+    main { padding: 16px 28px 40px; max-width: 1440px; margin: 0 auto; }
+
+    .breadcrumbs { font-size: 13px; color: var(--text-muted); display: flex; gap: 6px; margin-bottom: 10px; }
+    .breadcrumbs .sep { color: var(--border-strong); }
+    .breadcrumbs .current { color: var(--text); }
+
+    .page-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+    .page-header h1 { margin: 0; font-size: 24px; line-height: 30px; font-weight: 700; letter-spacing: -0.01em; }
+    .page-header p { margin: 2px 0 0; color: var(--text-muted); max-width: 760px; }
+    .header-actions { display: flex; align-items: center; gap: 14px; }
+    .updated { font-size: 12px; line-height: 16px; color: var(--text-muted); text-align: right; }
+    .updated code { font-size: 11px; }
+
+    .btn {
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 20px;
+      padding: 5px 16px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      white-space: nowrap;
+      background: var(--surface);
+      color: var(--primary);
+      border: 1px solid var(--primary);
+    }
+    .btn:hover { background: var(--primary-bg); color: var(--primary-hover); border-color: var(--primary-hover); }
+    .btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+    .alert {
+      display: none;
+      gap: 10px;
+      margin-bottom: 16px;
+      padding: 12px 16px;
+      border: 1px solid var(--primary);
+      border-left-width: 4px;
+      border-radius: var(--radius-sm);
+      background: var(--primary-bg);
+      line-height: 20px;
+    }
+    .alert.show { display: flex; }
+    .alert::before { content: ""; width: 16px; height: 16px; margin-top: 2px; flex-shrink: 0; background: var(--primary); -webkit-mask: var(--icon-info) center / contain no-repeat; mask: var(--icon-info) center / contain no-repeat; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 20px;
+    }
+    .card h3 { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: var(--text-secondary); }
+    .card-table { padding: 0; overflow: hidden; }
+    .card-head { padding: 14px 20px 12px; border-bottom: 1px solid var(--divider); display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .card-head h3 { margin: 0; font-size: 16px; color: var(--text); }
+    .card-head p { margin: 2px 0 0; font-size: 13px; color: var(--text-muted); }
+
+    .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+    .kpi-value { font-size: 34px; font-weight: 300; line-height: 40px; letter-spacing: -0.02em; }
+    .kpi-value.ok { color: var(--success); }
+    .kpi-value.bad { color: var(--danger); }
+    .kpi-value.muted { color: var(--text-muted); }
+    .kpi-sub { margin-top: 6px; font-size: 12px; color: var(--text-muted); line-height: 16px; }
+
+    .chart-card { margin-bottom: 16px; }
+    .chart-body { padding: 12px 20px 16px; }
+    .legend { display: flex; gap: 16px; font-size: 12px; color: var(--text-muted); white-space: nowrap; padding-top: 2px; }
+    .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+    #chart { width: 100%; height: 220px; display: block; }
+
+    .grid-2 { display: grid; grid-template-columns: 3fr 2fr; gap: 16px; margin-bottom: 16px; }
+    @media (max-width: 1100px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th {
+      text-align: left;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-muted);
+      white-space: nowrap;
+    }
+    th:first-child, td:first-child { padding-left: 20px; }
+    th:last-child, td:last-child { padding-right: 20px; }
+    td { padding: 9px 12px; border-bottom: 1px solid var(--divider); vertical-align: middle; }
+    tbody tr:hover td { background: var(--surface-muted); }
+    tbody tr:last-child td { border-bottom: 0; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    td code { color: var(--text-muted); }
+    td.empty-row { color: var(--text-muted); text-align: center; padding: 18px; }
+    .table-note { margin: 0; padding: 10px 20px 14px; font-size: 12px; line-height: 16px; color: var(--text-muted); border-top: 1px solid var(--divider); }
+
+    .status { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; }
+    .status::before { content: ""; width: 14px; height: 14px; flex-shrink: 0; background: currentColor; -webkit-mask: var(--icon-info) center / contain no-repeat; mask: var(--icon-info) center / contain no-repeat; }
+    .status.ok { color: var(--success); }
+    .status.ok::before { -webkit-mask-image: var(--icon-ok); mask-image: var(--icon-ok); }
+    .status.bad { color: var(--danger); }
+    .status.bad::before { -webkit-mask-image: var(--icon-bad); mask-image: var(--icon-bad); }
+    .status.warn { color: var(--warning); }
+    .status.warn::before { -webkit-mask-image: var(--icon-warn); mask-image: var(--icon-warn); }
+    .status.muted { color: var(--text-muted); }
+
+    /* Budget meter */
+    .meter { display: flex; align-items: center; gap: 8px; }
+    .meter-track { flex: 1; min-width: 60px; height: 6px; border-radius: 3px; background: var(--divider); overflow: hidden; }
+    .meter-fill { height: 100%; background: var(--primary); }
+    .meter-fill.warn { background: var(--warning); }
+    .meter-fill.bad { background: var(--danger); }
+    .meter-label { font-variant-numeric: tabular-nums; color: var(--text-muted); font-size: 12px; min-width: 34px; text-align: right; }
+
+    @media (max-width: 1000px) {
+      .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .page-header { flex-direction: column; align-items: flex-start; }
+      .updated { text-align: left; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topnav">
+    <div class="topnav-left">
+      <span class="brand-name">MediShield</span>
+      <span class="nav-sep" aria-hidden="true"></span>
+      <span class="service-name">LLM Gateway</span>
+      <span class="nav-badge">Read-only</span>
+    </div>
+  </header>
+
+  <main>
+    <div class="breadcrumbs" aria-label="Breadcrumbs">
+      <span>MediShield</span><span class="sep">/</span>
+      <span>Platform</span><span class="sep">/</span>
+      <span class="current">LLM gateway</span>
+    </div>
+
+    <div class="page-header">
+      <div>
+        <h1>LLM gateway</h1>
+        <p>Per-agent rate, token and budget limits at the model gateway. OWASP LLM06 Unbounded Consumption: the platform bounds cost and blast radius even when an agent misbehaves.</p>
+      </div>
+      <div class="header-actions">
+        <div class="updated" id="updated">Loading…</div>
+        <button type="button" class="btn" id="refresh-btn">Refresh</button>
+      </div>
+    </div>
+
+    <div class="alert" id="empty">
+      <div>
+        <strong>No gateway traffic yet.</strong>
+        Point an agent at the LiteLLM proxy and run a claim, or fire the LLM06 card in <strong>owasp-security-ui</strong>. Calls appear here within seconds.
+      </div>
+    </div>
+
+    <section class="kpis">
+      <div class="card">
+        <h3>Requests</h3>
+        <div class="kpi-value muted" id="kpi-requests">–</div>
+        <div class="kpi-sub">Model calls routed through the gateway</div>
+      </div>
+      <div class="card">
+        <h3>Tokens used</h3>
+        <div class="kpi-value muted" id="kpi-tokens">–</div>
+        <div class="kpi-sub">Prompt + completion across all calls</div>
+      </div>
+      <div class="card">
+        <h3>Estimated spend</h3>
+        <div class="kpi-value muted" id="kpi-cost">–</div>
+        <div class="kpi-sub" id="kpi-cost-sub">Backend model cost from gateway accounting</div>
+      </div>
+      <div class="card">
+        <h3>Rate-limited (429)</h3>
+        <div class="kpi-value muted" id="kpi-blocked">–</div>
+        <div class="kpi-sub" id="kpi-blocked-sub">Calls the gateway refused on a cap</div>
+      </div>
+    </section>
+
+    <section class="card card-table chart-card">
+      <div class="card-head">
+        <div>
+          <h3>Tokens per call</h3>
+          <p id="chart-caption">Most recent calls. A red bar is a call the gateway refused on a rate or budget limit.</p>
+        </div>
+        <div class="legend">
+          <span><i style="background: var(--primary)"></i>Served</span>
+          <span><i style="background: var(--danger)"></i>Refused (429)</span>
+        </div>
+      </div>
+      <div class="chart-body">
+        <svg id="chart" viewBox="0 0 1000 220" preserveAspectRatio="none" role="img" aria-label="Tokens per call"></svg>
+      </div>
+    </section>
+
+    <section class="grid-2">
+      <div class="card card-table">
+        <div class="card-head"><h3>By agent</h3></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Agent</th><th class="num">Requests</th><th class="num">Tokens</th><th class="num">Est. cost</th><th>Budget used</th><th class="num">RPM</th><th class="num">429</th></tr></thead>
+            <tbody id="by-agent"></tbody>
+          </table>
+        </div>
+        <p class="table-note">Each agent has its own model alias with an RPM / TPM / max_tokens cap in <code>config.yaml</code>. 429 = calls refused once a cap was hit.</p>
+      </div>
+      <div class="card card-table">
+        <div class="card-head"><h3>Caps in effect</h3></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Agent</th><th class="num">RPM</th><th class="num">TPM</th><th class="num">Budget</th></tr></thead>
+            <tbody id="caps"></tbody>
+          </table>
+        </div>
+        <p class="table-note">Rate and token limits are enforced in-memory by the proxy. Budget needs a database (see <code>llm-gateway/LAUNCH.md</code>).</p>
+      </div>
+    </section>
+
+    <section class="card card-table">
+      <div class="card-head"><h3>Recent calls</h3></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Time</th><th>Agent</th><th>Model</th><th>Status</th><th class="num">Prompt</th><th class="num">Completion</th><th class="num">Tokens</th><th class="num">Cost</th><th class="num">Latency</th></tr></thead>
+          <tbody id="recent"></tbody>
+        </table>
+      </div>
+      <p class="table-note">The gateway logs token counts and cost only. Prompt and answer text are never stored here.</p>
+    </section>
+  </main>
+
+  <script>
+    const REFRESH_MS = 10000;
+    const CHART = { grid: "#e9ebed", axis: "#5f6b7a", served: "#0972d3", refused: "#d91515" };
+
+    const STATUS = {
+      success: ["ok", "Served"],
+      rate_limited: ["bad", "Rate limited"],
+      budget_exceeded: ["bad", "Budget exceeded"],
+      error: ["warn", "Error"],
+    };
+
+    function esc(s) {
+      return String(s ?? "")
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+    function num(n) { return (n === null || n === undefined || n === "") ? "–" : Number(n).toLocaleString(); }
+    function usd(n) { return (n === null || n === undefined) ? "–" : "$" + Number(n).toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: 4 }); }
+    function usdShort(n) { return (n === null || n === undefined) ? "–" : "$" + Number(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
+    function fmtTime(ts) {
+      if (!ts) return "–";
+      const d = new Date(ts);
+      return isNaN(d) ? ts : d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    }
+    function fmtMs(ms) {
+      if (ms === null || ms === undefined) return "–";
+      return ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${ms} ms`;
+    }
+    function statusInd(s) {
+      const [cls, label] = STATUS[s] || ["muted", s || "–"];
+      return `<span class="status ${cls}">${esc(label)}</span>`;
+    }
+
+    function meter(pct) {
+      if (pct === null || pct === undefined) return "–";
+      const clamped = Math.min(100, Math.max(0, pct));
+      const cls = pct >= 90 ? "bad" : pct >= 70 ? "warn" : "";
+      return `<div class="meter"><div class="meter-track"><div class="meter-fill ${cls}" style="width:${clamped}%"></div></div><span class="meter-label">${Math.round(pct)}%</span></div>`;
+    }
+
+    function renderKpis(s) {
+      const k = s.kpis;
+      const req = document.getElementById("kpi-requests");
+      req.textContent = num(k.requests);
+      req.className = "kpi-value " + (k.requests ? "ok" : "muted");
+
+      document.getElementById("kpi-tokens").textContent = num(k.tokens);
+      document.getElementById("kpi-tokens").className = "kpi-value " + (k.tokens ? "ok" : "muted");
+
+      document.getElementById("kpi-cost").textContent = k.requests ? usdShort(k.cost) : "–";
+      document.getElementById("kpi-cost").className = "kpi-value " + (k.requests ? "ok" : "muted");
+
+      const b = document.getElementById("kpi-blocked");
+      b.textContent = num(k.blocked);
+      b.className = "kpi-value " + (k.blocked ? "bad" : k.requests ? "ok" : "muted");
+      document.getElementById("kpi-blocked-sub").textContent = k.blocked
+        ? `${k.rate_limited} rate-limited · ${k.budget_exceeded} over budget`
+        : "No caps hit yet";
+    }
+
+    function renderChart(s) {
+      const svg = document.getElementById("chart");
+      const pts = s.series;
+      const W = 1000, H = 220, padL = 44, padR = 12, padT = 12, padB = 20;
+      const maxTok = Math.max(1, ...pts.map((p) => p.tokens || 0));
+      const y = (t) => padT + (1 - t / maxTok) * (H - padT - padB);
+
+      let out = "";
+      for (const frac of [0, 0.5, 1]) {
+        const val = Math.round(maxTok * frac);
+        out += `<line x1="${padL}" x2="${W - padR}" y1="${y(val)}" y2="${y(val)}" stroke="${CHART.grid}" />`;
+        out += `<text x="${padL - 8}" y="${y(val) + 4}" font-size="11" fill="${CHART.axis}" text-anchor="end">${val.toLocaleString()}</text>`;
+      }
+
+      if (!pts.length) {
+        out += `<text x="${W / 2}" y="${H / 2}" font-size="13" fill="${CHART.axis}" text-anchor="middle">No gateway traffic yet</text>`;
+      } else {
+        const n = pts.length;
+        const slot = (W - padL - padR) / n;
+        const bw = Math.max(2, Math.min(18, slot * 0.7));
+        pts.forEach((p, i) => {
+          const refused = p.status !== "success";
+          const cx = padL + slot * (i + 0.5);
+          const tokens = p.tokens || 0;
+          const top = refused ? y(maxTok * 0.06) : y(tokens);
+          const h = Math.max(2, H - padB - top);
+          const color = refused ? CHART.refused : CHART.served;
+          const tip = `${fmtTime(p.ts)} · ${p.agent || "?"} · ${refused ? (STATUS[p.status] || ["", p.status])[1] : tokens.toLocaleString() + " tokens"}`;
+          out += `<rect x="${(cx - bw / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="1.5" fill="${color}"><title>${esc(tip)}</title></rect>`;
+        });
+      }
+      svg.innerHTML = out;
+    }
+
+    function renderTables(s) {
+      document.getElementById("by-agent").innerHTML = s.agents.length
+        ? s.agents.map((a) => `<tr><td>${esc(a.agent)}</td>`
+            + `<td class="num">${num(a.requests)}</td>`
+            + `<td class="num">${num(a.tokens)}</td>`
+            + `<td class="num">${usd(a.cost)}</td>`
+            + `<td>${meter(a.budget_pct)}</td>`
+            + `<td class="num">${num(a.rpm_limit)}</td>`
+            + `<td class="num">${a.rate_limited ? `<span class="status bad">${a.rate_limited}</span>` : 0}</td></tr>`).join("")
+        : `<tr><td colspan="7" class="empty-row">No calls yet</td></tr>`;
+
+      document.getElementById("caps").innerHTML = s.agents.length
+        ? s.agents.map((a) => `<tr><td>${esc(a.agent)}</td>`
+            + `<td class="num">${num(a.rpm_limit)}</td>`
+            + `<td class="num">${num(a.tpm_limit)}</td>`
+            + `<td class="num">${a.max_budget_usd != null ? usdShort(a.max_budget_usd) : "–"}</td></tr>`).join("")
+        : `<tr><td colspan="4" class="empty-row">Caps load once traffic arrives</td></tr>`;
+
+      document.getElementById("recent").innerHTML = s.recent.length
+        ? s.recent.map((r) => `<tr><td>${esc(fmtTime(r.ts))}</td>`
+            + `<td>${esc(r.agent || "–")}</td>`
+            + `<td><code>${esc(r.model || "–")}</code></td>`
+            + `<td>${statusInd(r.status)}</td>`
+            + `<td class="num">${num(r.prompt_tokens)}</td>`
+            + `<td class="num">${num(r.completion_tokens)}</td>`
+            + `<td class="num">${num(r.total_tokens)}</td>`
+            + `<td class="num">${usd(r.cost_usd)}</td>`
+            + `<td class="num">${fmtMs(r.latency_ms)}</td></tr>`).join("")
+        : `<tr><td colspan="9" class="empty-row">No calls yet</td></tr>`;
+    }
+
+    async function refresh() {
+      try {
+        const res = await fetch("api/summary", { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const s = await res.json();
+        document.getElementById("empty").classList.toggle("show", s.total_requests === 0);
+        renderKpis(s);
+        renderChart(s);
+        renderTables(s);
+        document.getElementById("updated").innerHTML =
+          `Updated ${esc(fmtTime(s.generated_at))} · auto-refresh ${REFRESH_MS / 1000}s<br><code>${esc(s.log_path)}</code>`;
+      } catch (err) {
+        document.getElementById("updated").textContent = `Refresh failed: ${err.message}`;
+      }
+    }
+
+    document.getElementById("refresh-btn").addEventListener("click", refresh);
+    refresh();
+    setInterval(refresh, REFRESH_MS);
+  </script>
+</body>
+</html>

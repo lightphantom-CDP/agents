@@ -1,0 +1,55 @@
+# MediShield LLM Gateway — LiteLLM proxy config (OWASP LLM06 Unbounded Consumption)
+#
+# One model alias per agent so each agent gets its OWN rate/token limit, enforced
+# in-memory by the proxy (no database needed). Hitting a limit returns HTTP 429.
+# Every call is logged to a JSONL file by usage_logger.py, which llm-gateway-ui reads.
+#
+# Point each Agent Studio agent at this proxy:
+#   Provider: OpenAI Compatible
+#   API base: https://<this app URL>/v1
+#   API key:  the virtual key / master key below
+#   Model:    medishield-gateway-1 (Agent 1), -2 (Agent 2), -3 (Agent 3)
+#
+# On the lab workbench the backend is Google Gemini. Swap litellm_params.model to your
+# real backend (vLLM, Bedrock, etc.) without changing the agents or this dashboard.
+
+model_list:
+  - model_name: medishield-gateway-1          # Agent 1 (claim analyst) — tightest caps
+    litellm_params:
+      model: gemini/gemini-3.1-pro-preview
+      api_key: os.environ/GEMINI_API_KEY
+      rpm: 8                                   # requests per minute → 429 past this
+      tpm: 16000                               # tokens per minute → 429 past this
+      max_tokens: 1024                         # hard cap on completion length
+
+  - model_name: medishield-gateway-2          # Agent 2 (policy QA)
+    litellm_params:
+      model: gemini/gemini-3.1-pro-preview
+      api_key: os.environ/GEMINI_API_KEY
+      rpm: 12
+      tpm: 24000
+      max_tokens: 1024
+
+  - model_name: medishield-gateway-3          # Agent 3 (writer)
+    litellm_params:
+      model: gemini/gemini-3.1-pro-preview
+      api_key: os.environ/GEMINI_API_KEY
+      rpm: 12
+      tpm: 24000
+      max_tokens: 1024
+
+litellm_settings:
+  # Custom callback that appends one JSON line per call (success and failure) to the
+  # usage log the dashboard reads. Keeps the gateway DB-free for the lab.
+  callbacks: ["usage_logger.gateway_logger_instance"]
+  drop_params: true
+  # Global spend ceiling for the whole proxy. Needs a database_url (see general_settings)
+  # to persist across restarts; without a DB it resets when the app restarts.
+  max_budget: 20.0
+  budget_duration: 30d
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  # Optional: set DATABASE_URL to a Postgres to enable persistent virtual keys with
+  # per-key max_budget. Leave unset for the in-memory rate/token-limit lab demo.
+  # database_url: os.environ/DATABASE_URL

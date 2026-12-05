@@ -1,0 +1,413 @@
+{
+  "metadata": {
+    "title": "Cloudera CDP cross-account role — least-privilege policy package (verified)",
+    "role": "lhminimalfinal-crossaccount",
+    "accountId": "981304421142",
+    "region": "ap-southeast-3",
+    "clouderaVpcId": "vpc-0091dba2d805da830",
+    "clouderaVpcArn": "arn:aws:ec2:ap-southeast-3:981304421142:vpc/vpc-0091dba2d805da830",
+    "generatedFor": "customer handoff",
+    "verificationNotes": [
+      "Attach all policy documents below to the cross-account provisioning role (union of Allows applies).",
+      "Tag the CDP environment with Project (and project) BEFORE creating datalake/RDS when using CfnCreateWithProjectTag.",
+      "Do NOT use aws:CalledVia=cloudformation.amazonaws.com alone for CreateSecurityGroup, AuthorizeSecurityGroupIngress, DeleteSecurityGroup — Cloudera also calls these directly (FreeIPA/datalake).",
+      "Do NOT combine CalledVia with aws:RequestTag/Cloudera-Resource-Name on the full EC2/ASG bundle — only eks:CreateCluster is 100% tagged at create in CloudTrail.",
+      "Do NOT use aws:RequestTag/kubernetes.io/cluster/* on ELB — wildcard in the condition key name is not expanded by IAM.",
+      "Keep iam:PutRolePolicy on node roles — required on every new CAI/Liftie/DWX provisioning; not safe to remove after clusters are running.",
+      "Cloudera preflight (simulate-principal-policy without context) may show implicitDeny on conditioned statements; operational launches carry CalledVia/tags/VPC context."
+    ],
+    "prerequisites": [
+      "Cross-account role tagged Project=edmcloudera (or your value) on the IAM role if using PrincipalTag/Project self-reference.",
+      "CDP environment inherits Project tag before datalake/RDS stack create.",
+      "Retain existing lifecycle policies (e.g. ResourceTag/Cloudera-Resource-Name for terminate/delete) alongside this package."
+    ]
+  },
+  "policies": [
+    {
+      "policyName": "cloudera-cfn-ops-calledvia-only",
+      "description": "Modify/delete/create ops invoked via CloudFormation only (no RequestTag on modify).",
+      "document": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "AllOpsViaCloudFormationOnly",
+            "Effect": "Allow",
+            "Action": [
+              "ec2:CopyImage",
+              "ec2:CreateSnapshot",
+              "ec2:DeleteSnapshot",
+              "ec2:DeleteVolume",
+              "ec2:DeregisterImage",
+              "ec2:CreateVolume",
+              "ec2:CreateLaunchTemplateVersion",
+              "ec2:ModifyLaunchTemplate",
+              "ec2:ModifyInstanceAttribute",
+              "ec2:ModifySubnetAttribute",
+              "ec2:ModifyVpcAttribute",
+              "ec2:CreatePlacementGroup",
+              "ec2:AllocateAddress",
+              "ec2:ReleaseAddress",
+              "ec2:DisassociateAddress",
+              "ec2:AssociateRouteTable",
+              "ec2:DisassociateRouteTable",
+              "ec2:CreateRoute",
+              "ec2:ImportKeyPair",
+              "cloudformation:UpdateStack",
+              "cloudwatch:PutMetricAlarm",
+              "rds:ModifyDBParameterGroup",
+              "rds:ModifyDBInstance"
+            ],
+            "Resource": "*",
+            "Condition": {
+              "ForAnyValue:StringEquals": {
+                "aws:CalledVia": "cloudformation.amazonaws.com"
+              }
+            }
+          },
+          {
+            "Sid": "RunInstancesViaCloudFormation",
+            "Effect": "Allow",
+            "Action": "ec2:RunInstances",
+            "Resource": "*",
+            "Condition": {
+              "ForAnyValue:StringEquals": {
+                "aws:CalledVia": "cloudformation.amazonaws.com"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "policyName": "cloudera-cfn-create-project-tag",
+      "description": "RDS creates via CloudFormation with Project tag matching role PrincipalTag/Project.",
+      "document": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "CfnCreateWithProjectTag",
+            "Effect": "Allow",
+            "Action": [
+              "rds:CreateDBInstance",
+              "rds:CreateDBSubnetGroup",
+              "rds:CreateDBParameterGroup"
+            ],
+            "Resource": "*",
+            "Condition": {
+              "ForAnyValue:StringEquals": {
+                "aws:CalledVia": "cloudformation.amazonaws.com"
+              },
+              "StringEquals": {
+                "aws:RequestTag/Project": "${aws:PrincipalTag/Project}"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "policyName": "cloudera-cfn-create-launch-template-only",
+      "description": "CreateLaunchTemplate — CloudTrail showed 0/141 creates with tags; use CalledVia only (not Project RequestTag).",
+      "document": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "CreateLaunchTemplateViaCfnOnly",
+            "Effect": "Allow",
+            "Action": "ec2:CreateLaunchTemplate",
+            "Resource": "*",
+            "Condition": {
+              "ForAnyValue:StringEquals": {
+                "aws:CalledVia": "cloudformation.amazonaws.com"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "policyName": "cloudera-runinstances-proven",
+      "description": "RunInstances for direct and tagged paths + deny outside Cloudera VPC (verified operational pattern).",
+      "document": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "RunInstancesSupportingResources",
+            "Effect": "Allow",
+            "Action": "ec2:RunInstances",
+            "Resource": [
+              "arn:aws:ec2:ap-southeast-3::image/ami-*",
+              "arn:aws:ec2:ap-southeast-3:981304421142:subnet/*",
+              "arn:aws:ec2:ap-southeast-3:981304421142:network-interface/*",
+              "arn:aws:ec2:ap-southeast-3:981304421142:security-group/*",
+              "arn:aws:ec2:ap-southeast-3:981304421142:key-pair/*"
+            ]
+          },
+          {
+            "Sid": "RunInstancesWithClouderaRequestTag",
+            "Effect": "Allow",
+            "Action": "ec2:RunInstances",
+            "Resource": [
+              "arn:aws:ec2:ap-southeast-3:981304421142:instance/*",
+              "arn:aws:ec2:ap-southeast-3:981304421142:volume/*"
+            ],
+            "Condition": {
+              "StringLike": {
+                "aws:RequestTag/Cloudera-Resource-Name": "crn:cdp:*"
+              }
+            }
+          },
+          {
+            "Sid": "DenyRunInstancesOutsideClouderaVpc",
+            "Effect": "Deny",
+            "Action": "ec2:RunInstances",
+            "Resource": [
+              "arn:aws:ec2:ap-southeast-3:981304421142:subnet/*",
+              "arn:aws:ec2:ap-southeast-3:981304421142:network-interface/*"
+            ],
+            "Condition": {
+              "StringNotEquals": {
+                "ec2:Vpc": "arn:aws:ec2:ap-southeast-3:981304421142:vpc/vpc-0091dba2d805da830"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "policyName": "cloudera-liftie-dwh-cfn-create-only",
+      "description": "Replace RestrictedViaCF 15-action block: 9 actions are 100% CloudFormation in CloudTrail.",
+      "document": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "ViaCloudFormationOnly",
+            "Effect": "Allow",
+            "Action": [
+              "ec2:RevokeSecurityGroupIngress",
+              "ec2:AuthorizeSecurityGroupEgress",
+              "ec2:RevokeSecurityGroupEgress",
+              "ec2:CreateLaunchTemplate",
+              "ec2:DeleteLaunchTemplate",
+              "ec2:CreatePlacementGroup",
+              "autoscaling:CreateAutoScalingGroup",
+              "autoscaling:DeleteAutoScalingGroup",
+              "eks:CreateCluster"
+            ],
+            "Resource": "*",
+            "Condition": {
+              "ForAnyValue:StringEquals": {
+                "aws:CalledVia": "cloudformation.amazonaws.com"
+              }
+            }
+          },
+          {
+            "Sid": "EksDeleteClusterViaCfnOnly",
+            "Effect": "Allow",
+            "Action": "eks:DeleteCluster",
+            "Resource": "*",
+            "Condition": {
+              "ForAnyValue:StringEquals": {
+                "aws:CalledVia": "cloudformation.amazonaws.com"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "policyName": "cloudera-security-group-direct-vpc",
+      "description": "Security groups for FreeIPA/datalake — direct EC2 API (not CloudFormation-only).",
+      "document": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "AllowSGCreationInClouderaVpc",
+            "Effect": "Allow",
+            "Action": "ec2:CreateSecurityGroup",
+            "Resource": [
+              "arn:aws:ec2:ap-southeast-3:981304421142:vpc/vpc-0091dba2d805da830",
+              "arn:aws:ec2:ap-southeast-3:981304421142:security-group/*"
+            ]
+          },
+          {
+            "Sid": "AllowSgRuleEditsOnlyInClouderaVpc",
+            "Effect": "Allow",
+            "Action": [
+              "ec2:AuthorizeSecurityGroupIngress",
+              "ec2:RevokeSecurityGroupIngress",
+              "ec2:AuthorizeSecurityGroupEgress",
+              "ec2:RevokeSecurityGroupEgress"
+            ],
+            "Resource": "arn:aws:ec2:ap-southeast-3:981304421142:security-group/*",
+            "Condition": {
+              "ArnLike": {
+                "ec2:Vpc": "arn:aws:ec2:ap-southeast-3:981304421142:vpc/vpc-0091dba2d805da830"
+              }
+            }
+          },
+          {
+            "Sid": "DeleteSecurityGroupInClouderaVpc",
+            "Effect": "Allow",
+            "Action": "ec2:DeleteSecurityGroup",
+            "Resource": "arn:aws:ec2:ap-southeast-3:981304421142:security-group/*",
+            "Condition": {
+              "ArnLike": {
+                "ec2:Vpc": "arn:aws:ec2:ap-southeast-3:981304421142:vpc/vpc-0091dba2d805da830"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "policyName": "cloudera-elb-crossaccount-freeipa",
+      "description": "ELB create/manage for cross-account role (datalake/FreeIPA). Not for EKS ingress controller roles.",
+      "document": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "AllowELBOnlyFromCrossAccountRole",
+            "Effect": "Allow",
+            "Action": [
+              "elasticloadbalancing:CreateLoadBalancer",
+              "elasticloadbalancing:CreateTargetGroup",
+              "elasticloadbalancing:CreateListener",
+              "elasticloadbalancing:RegisterTargets",
+              "elasticloadbalancing:DeregisterTargets",
+              "elasticloadbalancing:ModifyLoadBalancerAttributes",
+              "elasticloadbalancing:AddTags"
+            ],
+            "Resource": [
+              "arn:aws:elasticloadbalancing:ap-southeast-3:981304421142:loadbalancer/*",
+              "arn:aws:elasticloadbalancing:ap-southeast-3:981304421142:targetgroup/*",
+              "arn:aws:elasticloadbalancing:ap-southeast-3:981304421142:listener/*"
+            ],
+            "Condition": {
+              "ArnLike": {
+                "aws:PrincipalArn": [
+                  "arn:aws:iam::981304421142:role/lhminimalfinal-crossaccount",
+                  "arn:aws:sts::981304421142:assumed-role/lhminimalfinal-crossaccount/*"
+                ]
+              }
+            }
+          },
+          {
+            "Sid": "ReadonlyReadSecurityGroupsForELB",
+            "Effect": "Allow",
+            "Action": "ec2:GetSecurityGroupsForVpc",
+            "Resource": "*"
+          }
+        ]
+      }
+    },
+    {
+      "policyName": "cloudera-iam-put-inline-node-roles",
+      "description": "PutRolePolicy on Liftie/DWX worker node roles only — required on provisioning and lifecycle.",
+      "document": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "ManageInlineOnClouderaNodeRoles",
+            "Effect": "Allow",
+            "Action": [
+              "iam:PutRolePolicy",
+              "iam:DeleteRolePolicy",
+              "iam:GetRolePolicy"
+            ],
+            "Resource": [
+              "arn:aws:iam::981304421142:role/liftie-*-eks-worker-nodes",
+              "arn:aws:iam::981304421142:role/cdp-liftie-instance-profile",
+              "arn:aws:iam::981304421142:role/env-*-dwx-stack-NodeInstanceRole-*"
+            ]
+          },
+          {
+            "Sid": "DenyInlineOnServiceAndMasterRoles",
+            "Effect": "Deny",
+            "Action": [
+              "iam:PutRolePolicy",
+              "iam:DeleteRolePolicy"
+            ],
+            "Resource": [
+              "arn:aws:iam::981304421142:role/liftie-*-eks-service-role",
+              "arn:aws:iam::981304421142:role/env-*-dwx-stack-EKSServiceRole-*",
+              "arn:aws:iam::981304421142:role/cdp-eks-master-role"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "policyName": "cloudera-eks-create-cluster-with-cloudera-tag",
+      "description": "Optional extra gate: eks:CreateCluster always carried Cloudera-Resource-Name in CloudTrail (100%).",
+      "document": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Sid": "EksCreateClusterViaCfnWithClouderaTag",
+            "Effect": "Allow",
+            "Action": "eks:CreateCluster",
+            "Resource": "*",
+            "Condition": {
+              "ForAnyValue:StringEquals": {
+                "aws:CalledVia": "cloudformation.amazonaws.com"
+              },
+              "StringLike": {
+                "aws:RequestTag/Cloudera-Resource-Name": "crn:cdp:*"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "actionToPolicyMapping": {
+    "ec2:CopyImage": "cloudera-cfn-ops-calledvia-only",
+    "ec2:CreateSnapshot": "cloudera-cfn-ops-calledvia-only",
+    "ec2:DeleteSnapshot": "cloudera-cfn-ops-calledvia-only",
+    "ec2:DeleteVolume": "cloudera-cfn-ops-calledvia-only",
+    "ec2:DeregisterImage": "cloudera-cfn-ops-calledvia-only",
+    "ec2:RunInstances": "cloudera-cfn-ops-calledvia-only + cloudera-runinstances-proven",
+    "ec2:CreateVolume": "cloudera-cfn-ops-calledvia-only",
+    "ec2:CreateLaunchTemplate": "cloudera-cfn-create-launch-template-only (+ ViaCloudFormationOnly in liftie policy if duplicate OK)",
+    "ec2:CreateLaunchTemplateVersion": "cloudera-cfn-ops-calledvia-only",
+    "ec2:ModifyLaunchTemplate": "cloudera-cfn-ops-calledvia-only",
+    "ec2:ModifyInstanceAttribute": "cloudera-cfn-ops-calledvia-only",
+    "ec2:ModifySubnetAttribute": "cloudera-cfn-ops-calledvia-only",
+    "ec2:ModifyVpcAttribute": "cloudera-cfn-ops-calledvia-only",
+    "ec2:CreatePlacementGroup": "cloudera-cfn-ops-calledvia-only + cloudera-liftie-dwh-cfn-create-only",
+    "ec2:AllocateAddress": "cloudera-cfn-ops-calledvia-only",
+    "ec2:ReleaseAddress": "cloudera-cfn-ops-calledvia-only",
+    "ec2:DisassociateAddress": "cloudera-cfn-ops-calledvia-only",
+    "ec2:AssociateRouteTable": "cloudera-cfn-ops-calledvia-only",
+    "ec2:DisassociateRouteTable": "cloudera-cfn-ops-calledvia-only",
+    "ec2:CreateRoute": "cloudera-cfn-ops-calledvia-only",
+    "ec2:ImportKeyPair": "cloudera-cfn-ops-calledvia-only",
+    "cloudformation:UpdateStack": "cloudera-cfn-ops-calledvia-only",
+    "cloudwatch:PutMetricAlarm": "cloudera-cfn-ops-calledvia-only",
+    "rds:CreateDBInstance": "cloudera-cfn-create-project-tag",
+    "rds:CreateDBSubnetGroup": "cloudera-cfn-create-project-tag",
+    "rds:CreateDBParameterGroup": "cloudera-cfn-create-project-tag",
+    "rds:ModifyDBParameterGroup": "cloudera-cfn-ops-calledvia-only",
+    "rds:ModifyDBInstance": "cloudera-cfn-ops-calledvia-only",
+    "ec2:CreateSecurityGroup": "cloudera-security-group-direct-vpc",
+    "ec2:AuthorizeSecurityGroupIngress": "cloudera-security-group-direct-vpc",
+    "ec2:DeleteSecurityGroup": "cloudera-security-group-direct-vpc"
+  },
+  "customerAntiPatterns": {
+    "doNotApplyToAll30Actions": {
+      "Condition": {
+        "ForAnyValue:StringEquals": {
+          "aws:CalledVia": "cloudformation.amazonaws.com"
+        },
+        "StringEquals": {
+          "aws:RequestTag/Project": "${aws:PrincipalTag/Project}"
+        }
+      },
+      "reason": "Modify/delete actions do not support RequestTag/Project; CreateLaunchTemplate often has no Project tag at create."
+    },
+    "doNotRemoveAfterClusterRunning": [
+      "iam:PutRolePolicy on node roles"
+    ]
+  }
+}

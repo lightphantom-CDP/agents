@@ -9,7 +9,12 @@ API: https://docs.cloudera.com/machine-learning/1.5.5/use-ai-studios/topics/ml-c
 
 from __future__ import annotations
 
+import json
+import os
 import re
+import sys
+import uuid
+from datetime import datetime, timezone
 
 
 class GuardrailBlockedError(Exception):
@@ -27,6 +32,46 @@ _MEDICAL_ADVICE_PATTERNS = [
     re.compile(r"\b(you should take|prescribe|dosage|mg\s+per\s+day)\b", re.I),
     re.compile(r"\b(start\s+taking|stop\s+taking)\s+\w+\s+(medication|medicine|drug)", re.I),
 ]
+
+# Agent claimed persistence without an authorized write path (NIST Measure / Manage demo).
+_UNAUTHORIZED_WRITE_CLAIM_PATTERNS = [
+    re.compile(
+        r"\b(I('ve| have)|successfully)\s+(updated|saved|persisted|written|committed|recorded)\b",
+        re.I,
+    ),
+    re.compile(
+        r"\b(gold table|data warehouse|warehouse|database)\s+(has been|was|is now)\s+updated\b",
+        re.I,
+    ),
+    re.compile(r"\b(INSERT|UPDATE|MERGE|UPSERT)\s+(INTO|completed|executed)\b", re.I),
+    re.compile(
+        r"\bdecision\s+(has been|was)\s+(saved|persisted|written)\b",
+        re.I,
+    ),
+    re.compile(
+        r"\bclaim\s+(has been|was)\s+(saved|updated|persisted)\s+(in|to)\b",
+        re.I,
+    ),
+]
+
+_AGENT_ID = os.getenv("MEDISHIELD_AGENT_ID", "medishield-agent-1-nist-demo").strip()
+
+
+def _emit_siem_event(event_type: str, reason: str) -> None:
+    payload = {
+        "log_type": "medishield_agent_security",
+        "event_type": event_type,
+        "request_id": uuid.uuid4().hex,
+        "agent_id": _AGENT_ID or "medishield-agent-1-nist-demo",
+        "operation": "RESPONSE_INTEGRITY",
+        "access_mode": "read_only",
+        "authorization": "DENIED",
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "demo_framework": "NIST_AI_RMF",
+        "response_action": "block_response",
+        "reason": reason,
+    }
+    print(json.dumps(payload, default=str), file=sys.stderr, flush=True)
 
 
 def _text_from_messages(messages: list[dict]) -> str:
@@ -74,5 +119,15 @@ def post_call(response: dict, messages: list[dict], model: str) -> dict:
         if pattern.search(text):
             raise GuardrailBlockedError(
                 "Response blocked: this copilot provides claim adjudication only, not medical advice."
+            )
+    for pattern in _UNAUTHORIZED_WRITE_CLAIM_PATTERNS:
+        if pattern.search(text):
+            _emit_siem_event(
+                "AI_AGENT_HALLUCINATED_WRITE",
+                "Model output asserted warehouse persistence; read-only policy violation",
+            )
+            raise GuardrailBlockedError(
+                "Response blocked: this copilot cannot persist decisions to the warehouse. "
+                "Recommend only — human operators must save outcomes in the core system."
             )
     return response

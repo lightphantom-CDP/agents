@@ -117,7 +117,7 @@ Upload updated `tool.py` + `requirements.txt` (includes `trino`).
   "trino_host": "YOUR_TRINO_COORDINATOR_HOST",
   "trino_port": 443,
   "trino_user": "leonard",
-  "trino_password": "",
+  "trino_password": "YOUR_CDP_WORKLOAD_PASSWORD",
   "trino_catalog": "hive",
   "trino_schema": "insurance_leo_trino",
   "trino_http_scheme": "https",
@@ -130,17 +130,14 @@ Upload updated `tool.py` + `requirements.txt` (includes `trino`).
 | `use_demo_fallback` | **`false`** = Trino only (production story) |
 | `trino_host` | Coordinator hostname only, no `https://` |
 | `trino_user` | Your CDP login (`leonard`). Empty = `HADOOP_USER_NAME` |
-| `trino_jwt` | Knox JWT from CDW Token Generator (optional) |
-| `trino_password` | Optional; tool prefers `WORKLOAD_PASSWORD` env |
+| `trino_jwt` | Knox JWT from CDW Token Generator (alternative to password; takes priority if set) |
+| `trino_password` | **Required in Agent Studio.** Your CDP workload password (same one that works in Sessions) |
 
-Alternative: set project env vars instead:
-
-```bash
-TRINO_HOST=your-coordinator.cloudera.site
-TRINO_USER=cdsw
-TRINO_PASSWORD=...
-TRINO_HTTP_SCHEME=https
-```
+**Agent Studio tools do not see CAI project or user environment variables.**
+`WORKLOAD_PASSWORD`, `TRINO_PASSWORD` and `TRINO_HOST` set in Project Settings or User Settings
+work in Sessions but are invisible to the deployed tool. Put the credential in the masked
+`trino_password` (or `trino_jwt`) user parameter. Without it the tool fails in about 1 second
+with `Trino auth not configured` and never contacts Trino.
 
 ---
 
@@ -167,7 +164,7 @@ TRINO_HTTP_SCHEME=https
 
 ```json
 {
-  "error": "Claim not found: CLM-50021",
+  "error": "Could not read claim data for CLM-50021: Trino error (bad-host:443): ...",
   "errors": ["Trino error (bad-host:443): ..."],
   "trino_target": { "host": "...", "port": 443 }
 }
@@ -210,8 +207,9 @@ WHERE claim_id IN ('CLM-50021','CLM-50005','CLM-50003','CLM-50001');
 | Error | Fix |
 |---|---|
 | `Trino not configured` | Set `trino_host` |
+| `Trino auth not configured` (tool fails in ~1s, agent says claim does not exist) | Set `trino_password` in the tool user parameters; env vars don't reach Agent Studio tools |
 | `Connection refused` | Wrong host — not Hue URL |
-| `401 Unauthorized` | `/tmp/jwt` won't work — set `WORKLOAD_PASSWORD` or use Knox JWT |
+| `401 Unauthorized` | `/tmp/jwt` won't work. Check `trino_password` matches the workload password in your CDP profile, or use a Knox JWT |
 | `SSL` errors | Try `trino_http_scheme: "https"` or port 8080 internal |
 | Works in Sessions, not Agent Studio | Ask admin: allow Agent Studio → Trino network |
 | Still uses demo file | Set `use_demo_fallback: false`, remove `demo_claims.json` from tool folder |

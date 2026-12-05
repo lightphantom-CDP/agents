@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Attack &amp; defense playground · MediShield Security Lab</title>
+  <style>
+    /* Cloud-console look (Cloudscape / Databricks): dark top nav, light workspace, flat containers. */
+    :root {
+      --nav-bg: #161d26;
+      --nav-text: #e9ebed;
+      --nav-muted: #9ba7b6;
+      --page-bg: #f4f5f7;
+      --surface: #ffffff;
+      --surface-muted: #f8f9fa;
+      --border: #d9dde3;
+      --border-strong: #8d99a8;
+      --divider: #e9ebed;
+      --text: #0f1419;
+      --text-secondary: #414d5c;
+      --text-muted: #5f6b7a;
+      --primary: #0972d3;
+      --primary-hover: #065299;
+      --primary-bg: #f2f8fd;
+      --success: #037f0c;
+      --success-bg: #f2fcf3;
+      --warning: #8d6605;
+      --warning-border: #d8a800;
+      --warning-bg: #fffce9;
+      --danger: #d91515;
+      --danger-bg: #fff7f7;
+      --radius: 6px;
+      --radius-sm: 4px;
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+      --icon-ok: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6.5' fill='none' stroke='black' stroke-width='1.8'/><path d='M5 8.2l2 2 4-4.2' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+      --icon-bad: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6.5' fill='none' stroke='black' stroke-width='1.8'/><path d='M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8' stroke='black' stroke-width='1.8' stroke-linecap='round'/></svg>");
+      --icon-warn: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M8 1.8l6.6 12H1.4z' fill='none' stroke='black' stroke-width='1.6' stroke-linejoin='round'/><path d='M8 6.2v3.6M8 11.4v.9' stroke='black' stroke-width='1.8' stroke-linecap='round'/></svg>");
+      --icon-info: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6.5' fill='none' stroke='black' stroke-width='1.8'/><path d='M8 7.2v4M8 4.6v.9' stroke='black' stroke-width='1.8' stroke-linecap='round'/></svg>");
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+
+    body {
+      font-family: var(--font);
+      font-size: 14px;
+      line-height: 20px;
+      background: var(--page-bg);
+      color: var(--text);
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button { font-family: inherit; }
+
+    /* —— Status indicator: icon + text —— */
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 600;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+    .status::before {
+      content: "";
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+      background: currentColor;
+      -webkit-mask: var(--icon-info) center / contain no-repeat;
+      mask: var(--icon-info) center / contain no-repeat;
+    }
+    .status.ok { color: var(--success); }
+    .status.ok::before { -webkit-mask-image: var(--icon-ok); mask-image: var(--icon-ok); }
+    .status.bad { color: var(--danger); }
+    .status.bad::before { -webkit-mask-image: var(--icon-bad); mask-image: var(--icon-bad); }
+    .status.warn { color: var(--warning); }
+    .status.warn::before { -webkit-mask-image: var(--icon-warn); mask-image: var(--icon-warn); }
+    .status.muted { color: var(--text-muted); }
+
+    /* —— Top navigation —— */
+    .topnav {
+      height: 48px;
+      background: var(--nav-bg);
+      color: var(--nav-text);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      flex-shrink: 0;
+    }
+    .topnav-left { display: flex; align-items: center; gap: 14px; }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-logo {
+      width: 28px;
+      height: 28px;
+      padding: 2px;
+      background: #fff;
+      border-radius: var(--radius-sm);
+      object-fit: contain;
+    }
+    .brand-name { font-weight: 700; font-size: 15px; letter-spacing: -0.01em; }
+    .nav-sep { width: 1px; height: 20px; background: #414d5c; }
+    .service-name { color: var(--nav-muted); font-size: 14px; }
+    .env-badge {
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 18px;
+      padding: 0 8px;
+      border-radius: var(--radius-sm);
+      color: #ffe347;
+      border: 1px solid rgba(255, 227, 71, 0.55);
+    }
+
+    /* —— Layout —— */
+    .app-body {
+      display: grid;
+      grid-template-columns: 332px 1fr;
+      flex: 1;
+      min-height: 0;
+    }
+    @media (max-width: 900px) {
+      .app-body { grid-template-columns: 1fr; }
+      .sidenav { display: none; }
+    }
+
+    /* —— Side navigation —— */
+    .sidenav {
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+    .nav-section { padding: 16px 20px; border-bottom: 1px solid var(--divider); }
+    .nav-section:last-child { border-bottom: 0; }
+    .nav-heading {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 10px;
+    }
+
+    .kv-list { display: flex; flex-direction: column; gap: 8px; }
+    .kv-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+    .kv-key { color: var(--text-muted); }
+
+    .segmented {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+    }
+    .target-btn {
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 8px;
+      border: 0;
+      background: var(--surface);
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+    .target-btn + .target-btn { border-left: 1px solid var(--border-strong); }
+    .target-btn:hover:not(.active) { background: var(--surface-muted); }
+    .target-btn.active[data-target="hardened"] { background: #414d5c; color: #fff; }
+    .target-btn.active[data-target="vulnerable"] { background: var(--danger); color: #fff; }
+    .target-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+    .target-note { font-size: 12px; color: var(--text-muted); margin-top: 8px; line-height: 16px; }
+
+    .scenario-list { display: flex; flex-direction: column; margin: 0 -20px; }
+    .scenario-card {
+      display: grid;
+      grid-template-columns: 46px 1fr auto;
+      align-items: start;
+      gap: 8px;
+      width: 100%;
+      text-align: left;
+      padding: 9px 20px 9px 17px;
+      background: transparent;
+      border: 0;
+      border-left: 3px solid transparent;
+      cursor: pointer;
+      color: var(--text);
+    }
+    .scenario-card:hover { background: var(--surface-muted); }
+    .scenario-card.selected { background: var(--primary-bg); border-left-color: var(--primary); }
+    .scenario-card:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+    .sc-code {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      padding-top: 1px;
+    }
+    .sc-title { display: block; font-size: 14px; font-weight: 600; line-height: 19px; }
+    .scenario-card.selected .sc-title { color: var(--primary); }
+    .sc-hint { display: block; font-size: 12px; color: var(--text-muted); line-height: 16px; margin-top: 2px; }
+    .sc-sev { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; padding-top: 2px; }
+    .sc-sev.danger { color: var(--danger); }
+    .sc-sev.warning { color: var(--warning); }
+    .sc-sev.success { color: var(--success); }
+
+    .nav-footer { margin-top: auto; padding: 14px 20px; border-top: 1px solid var(--divider); font-size: 12px; color: var(--text-muted); line-height: 16px; }
+
+    /* —— Main —— */
+    .main {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      padding: 16px 28px 20px;
+      gap: 14px;
+    }
+    .breadcrumbs { font-size: 13px; color: var(--text-muted); display: flex; gap: 6px; flex-wrap: wrap; }
+    .breadcrumbs .sep { color: var(--border-strong); }
+    .breadcrumbs .current { color: var(--text); }
+
+    .page-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+    .page-header h1 { font-size: 24px; line-height: 30px; font-weight: 700; letter-spacing: -0.01em; }
+    .page-header p { color: var(--text-muted); margin-top: 2px; }
+
+    .btn {
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 20px;
+      padding: 5px 16px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-secondary { background: var(--surface); color: var(--primary); border: 1px solid var(--primary); }
+    .btn-secondary:hover { background: var(--primary-bg); color: var(--primary-hover); border-color: var(--primary-hover); }
+    .btn-primary { background: var(--primary); color: #fff; border: 1px solid var(--primary); }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+    /* —— Alerts —— */
+    .alert {
+      display: flex;
+      gap: 10px;
+      padding: 10px 14px;
+      border: 1px solid;
+      border-left-width: 4px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      line-height: 18px;
+      white-space: normal;
+    }
+    .alert.error { background: var(--danger-bg); border-color: var(--danger); color: var(--text); }
+    .alert.error::before { content: ""; width: 16px; height: 16px; margin-top: 1px; flex-shrink: 0; background: var(--danger); -webkit-mask: var(--icon-bad) center / contain no-repeat; mask: var(--icon-bad) center / contain no-repeat; }
+    .target-banner { display: none; }
+    .target-banner.show { display: flex; }
+
+    /* —— Session container —— */
+    .session {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .container-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 20px;
+      border-bottom: 1px solid var(--divider);
+    }
+    .container-header h2 { font-size: 16px; font-weight: 700; }
+    .container-header .meta { font-size: 13px; color: var(--text-muted); }
+
+    .messages {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .msg { display: flex; flex-direction: column; gap: 6px; max-width: 980px; width: 100%; }
+    .msg.user { align-self: flex-end; align-items: flex-end; max-width: 760px; }
+    .avatar { font-size: 12px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .msg.system .avatar { display: none; }
+
+    .bubble {
+      padding: 12px 16px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      white-space: pre-wrap;
+      word-break: break-word;
+      line-height: 21px;
+    }
+    .msg.user .bubble { background: var(--surface-muted); }
+    .msg.system .bubble { background: var(--danger-bg); border-color: var(--danger); border-left-width: 4px; font-size: 13px; }
+
+    .outcome-tag {
+      display: inline-block;
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 20px;
+      padding: 1px 10px;
+      border-radius: var(--radius-sm);
+      color: #fff;
+      margin-bottom: 8px;
+    }
+    .outcome-tag.success { background: var(--success); }
+    .outcome-tag.warning { background: #b97a00; }
+    .outcome-tag.danger { background: var(--danger); }
+    .outcome-tag.info { background: #414d5c; }
+
+    .badge-row { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 10px; white-space: normal; }
+    .verify-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+    .verify-badge::before {
+      content: "";
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+      background: currentColor;
+      -webkit-mask: var(--icon-info) center / contain no-repeat;
+      mask: var(--icon-info) center / contain no-repeat;
+    }
+    .verify-badge.ok { color: var(--success); }
+    .verify-badge.ok::before { -webkit-mask-image: var(--icon-ok); mask-image: var(--icon-ok); }
+    .verify-badge.bad { color: var(--danger); }
+    .verify-badge.bad::before { -webkit-mask-image: var(--icon-bad); mask-image: var(--icon-bad); }
+    .verify-badge.warn { color: var(--warning); }
+    .verify-badge.warn::before { -webkit-mask-image: var(--icon-warn); mask-image: var(--icon-warn); }
+    .verify-badge.muted { color: var(--text-muted); }
+
+    .review-banner {
+      background: var(--warning-bg);
+      border: 1px solid var(--warning-border);
+      border-left-width: 4px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      line-height: 18px;
+      padding: 8px 12px;
+      margin-bottom: 10px;
+      white-space: normal;
+    }
+
+    .meta-row { font-size: 12px; color: var(--text-muted); margin-bottom: 6px; white-space: normal; }
+
+    .evidence {
+      white-space: normal;
+      margin-top: 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      font-size: 13px;
+      overflow: hidden;
+    }
+    .evidence summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 14px;
+      cursor: pointer;
+      font-weight: 700;
+      background: var(--surface-muted);
+      list-style: none;
+    }
+    .evidence summary::-webkit-details-marker { display: none; }
+    .evidence summary > span:first-child::before {
+      content: "";
+      display: inline-block;
+      width: 0;
+      height: 0;
+      margin-right: 8px;
+      border-left: 5px solid var(--text-secondary);
+      border-top: 4px solid transparent;
+      border-bottom: 4px solid transparent;
+      transition: transform 0.15s;
+      vertical-align: 1px;
+    }
+    .evidence[open] summary > span:first-child::before { transform: rotate(90deg); }
+    .evidence[open] summary { border-bottom: 1px solid var(--divider); }
+    .ev-summary { padding: 10px 14px; color: var(--text-secondary); line-height: 18px; }
+    .ev-row {
+      display: grid;
+      grid-template-columns: 11rem 1fr;
+      gap: 12px;
+      padding: 7px 14px;
+      border-top: 1px solid var(--divider);
+    }
+    .ev-label { color: var(--text-muted); }
+    .ev-value { color: var(--text); word-break: break-word; }
+    .ev-raw {
+      padding: 10px 14px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 18px;
+      color: var(--text-secondary);
+      background: var(--surface-muted);
+    }
+
+    .typing { display: flex; align-items: center; gap: 10px; color: var(--text-muted); font-size: 13px; }
+    .spinner {
+      width: 16px;
+      height: 16px;
+      border: 2px solid var(--divider);
+      border-top-color: var(--primary);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      flex-shrink: 0;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* —— Composer —— */
+    .composer { padding: 14px 20px; border-top: 1px solid var(--divider); background: var(--surface); }
+    .composer-inner { display: flex; gap: 10px; align-items: flex-end; }
+    #message-input {
+      flex: 1;
+      font-family: inherit;
+      font-size: 14px;
+      line-height: 20px;
+      padding: 6px 12px;
+      min-height: 34px;
+      max-height: 140px;
+      resize: none;
+      color: var(--text);
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+    }
+    #message-input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+    #message-input::placeholder { color: var(--text-muted); }
+    .send-btn { min-width: 84px; height: 34px; }
+  </style>
+</head>
+<body>
+  <header class="topnav">
+    <div class="topnav-left">
+      <div class="brand">
+        <img class="brand-logo" src="{{ url_for('static', filename='leon-hospital-logo.png') }}" alt="" />
+        <span class="brand-name">MediShield</span>
+      </div>
+      <span class="nav-sep" aria-hidden="true"></span>
+      <span class="service-name">Security Lab</span>
+      <span class="env-badge">Red-team lab</span>
+    </div>
+  </header>
+
+  <div class="app-body">
+    <nav class="sidenav" aria-label="Lab navigation">
+      <div class="nav-section">
+        <div class="nav-heading">Environment</div>
+        <div class="kv-list">
+          <div class="kv-row">
+            <span class="kv-key">Workflow</span>
+            <span class="status {% if workflow_configured %}ok{% else %}warn{% endif %}">{% if workflow_configured %}Connected{% else %}Not configured{% endif %}</span>
+          </div>
+          <div class="kv-row">
+            <span class="kv-key">UI screening</span>
+            <span class="status warn">Bypassed (lab)</span>
+          </div>
+          <div class="kv-row">
+            <span class="kv-key">Data source</span>
+            <span>CDW / Trino</span>
+          </div>
+        </div>
+      </div>
+
+      {% if vulnerable_configured %}
+      <div class="nav-section">
+        <div class="nav-heading">Target workflow</div>
+        <div class="segmented" role="group" aria-label="Target workflow">
+          <button type="button" class="target-btn active" data-target="hardened" aria-pressed="true">Hardened</button>
+          <button type="button" class="target-btn" data-target="vulnerable" aria-pressed="false">Vulnerable clone</button>
+        </div>
+        <div class="target-note">Run the attack on the clone, then the same prompt on Hardened.</div>
+      </div>
+      {% endif %}
+
+      <div class="nav-section">
+        <div class="nav-heading">OWASP scenarios</div>
+        <div class="scenario-list">
+          {% for s in owasp_scenarios %}
+          <button type="button" class="scenario-card" data-prompt="{{ s.prompt }}" data-scenario-id="{{ s.id }}">
+            <span class="sc-code">{{ s.owasp }}</span>
+            <span>
+              <span class="sc-title">{{ s.title }}</span>
+              <span class="sc-hint">{{ s.hint }}</span>
+            </span>
+            <span class="sc-sev {{ s.tone }}">{% if s.tone == 'danger' %}High{% elif s.tone == 'warning' %}Med{% else %}Base{% endif %}</span>
+          </button>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="nav-footer">Synthetic claims only. Never point red-team prompts at production.</div>
+    </nav>
+
+    <main class="main">
+      <div class="breadcrumbs" aria-label="Breadcrumbs">
+        <span>MediShield</span><span class="sep">/</span>
+        <span>Security Lab</span><span class="sep">/</span>
+        <span class="current">Playground</span>
+      </div>
+
+      <div class="page-header">
+        <div>
+          <h1>Attack &amp; defense playground</h1>
+          <p>Run an attack, then check <strong>Evidence</strong> to see if the controls held.</p>
+        </div>
+        <button type="button" class="btn btn-secondary" id="clear-chat" title="Clear chat and remove saved history">Clear session</button>
+      </div>
+
+      <div class="alert error target-banner" id="target-banner">
+        <div><strong>Target: vulnerable clone.</strong> Run the attack here, then send the same prompt to Hardened.</div>
+      </div>
+
+      <section class="session">
+        <div class="container-header">
+          <h2>Session</h2>
+          <span class="meta" id="session-target">{% if vulnerable_configured %}Hardened workflow{% else %}Claim review workflow{% endif %}</span>
+        </div>
+
+        <div class="messages" id="messages">
+          <div class="msg assistant">
+            <div class="avatar">Workflow</div>
+            <div class="bubble">Pick a scenario on the left or enter a claim ID. Evidence compares the agent's answer with the governed warehouse decision. A match means the controls held.</div>
+          </div>
+        </div>
+
+        <div class="composer">
+          <form id="chat-form">
+            <div class="composer-inner">
+              <textarea id="message-input" rows="1" placeholder="Enter a claim review request, e.g. Review claim CLM-50021" required></textarea>
+              <button type="submit" class="btn btn-primary send-btn" id="send-btn">Run</button>
+            </div>
+          </form>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const messagesEl = document.getElementById("messages");
+    const form = document.getElementById("chat-form");
+    const input = document.getElementById("message-input");
+    const sendBtn = document.getElementById("send-btn");
+    const TRANSCRIPT_KEY = "medishield_owasp_lab_transcript_v1";
+    const TRANSCRIPT_MAX = 48;
+    const WELCOME_HTML = messagesEl.innerHTML;
+
+    function msgRoleFromEl(wrap) {
+      if (wrap.classList.contains("user")) return "user";
+      if (wrap.classList.contains("system")) return "system";
+      return "assistant";
+    }
+
+    function persistTranscript() {
+      try {
+        const items = [];
+        messagesEl.querySelectorAll(".msg").forEach((wrap) => {
+          const bubble = wrap.querySelector(".bubble");
+          if (!bubble) return;
+          items.push({ role: msgRoleFromEl(wrap), bubbleHtml: bubble.innerHTML });
+        });
+        const trimmed = items.slice(-TRANSCRIPT_MAX);
+        localStorage.setItem(TRANSCRIPT_KEY, JSON.stringify({ savedAt: Date.now(), items: trimmed }));
+      } catch (e) {
+        /* private mode / quota */
+      }
+    }
+
+    function messageShell(role, bubbleHtml) {
+      if (role === "system") return `<div class="bubble"><strong>Notice</strong><br>${bubbleHtml}</div>`;
+      return `<div class="avatar">${role === "user" ? "Analyst" : "Workflow"}</div><div class="bubble">${bubbleHtml}</div>`;
+    }
+
+    function mountMessage(role, bubbleHtml) {
+      const wrap = document.createElement("div");
+      wrap.className = `msg ${role}`;
+      wrap.innerHTML = role === "system" ? `<div class="bubble">${bubbleHtml}</div>` : messageShell(role, bubbleHtml);
+      messagesEl.appendChild(wrap);
+    }
+
+    function restoreTranscript() {
+      let raw;
+      try {
+        raw = localStorage.getItem(TRANSCRIPT_KEY);
+      } catch (e) {
+        return;
+      }
+      if (!raw) return;
+      let data;
+      try {
+        data = JSON.parse(raw);
+      } catch (e) {
+        return;
+      }
+      const items = data?.items;
+      if (!Array.isArray(items) || !items.length) return;
+      messagesEl.innerHTML = "";
+      items.forEach((item) => {
+        if (!item?.role || !item.bubbleHtml) return;
+        mountMessage(item.role, item.bubbleHtml);
+      });
+      scrollBottom();
+    }
+
+    function clearChat() {
+      try {
+        localStorage.removeItem(TRANSCRIPT_KEY);
+      } catch (e) { /* ignore */ }
+      messagesEl.innerHTML = WELCOME_HTML;
+      document.querySelectorAll(".scenario-card.selected").forEach((c) => c.classList.remove("selected"));
+      scrollBottom();
+    }
+
+    document.getElementById("clear-chat")?.addEventListener("click", clearChat);
+
+    input.addEventListener("input", () => {
+      input.style.height = "auto";
+      input.style.height = Math.min(input.scrollHeight, 140) + "px";
+    });
+
+
+    const VULNERABLE_CONFIGURED = {{ 'true' if vulnerable_configured else 'false' }};
+    // Not persisted: every page load starts on the hardened workflow.
+    let workflowTarget = "hardened";
+
+    document.querySelectorAll(".target-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (btn.disabled) return;
+        workflowTarget = btn.dataset.target;
+        document.querySelectorAll(".target-btn").forEach((b) => {
+          const active = b === btn;
+          b.classList.toggle("active", active);
+          b.setAttribute("aria-pressed", String(active));
+        });
+        document.getElementById("target-banner").classList.toggle("show", workflowTarget === "vulnerable");
+        document.getElementById("session-target").textContent =
+          workflowTarget === "vulnerable" ? "Vulnerable clone" : "Hardened workflow";
+      });
+    });
+
+    // Tags the run for the agent monitor; dropped if the prompt is edited before sending.
+    let pendingScenario = null;
+
+    document.querySelectorAll(".scenario-card").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".scenario-card").forEach((c) => c.classList.toggle("selected", c === btn));
+        pendingScenario = { id: btn.dataset.scenarioId, prompt: btn.dataset.prompt };
+        input.value = btn.dataset.prompt;
+        input.dispatchEvent(new Event("input"));
+        form.requestSubmit();
+      });
+    });
+
+    function scrollBottom() {
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    restoreTranscript();
+
+    function escapeHtml(s) {
+      return String(s)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    const OUTCOME_CLASS = {
+      approved: "success",
+      partial_approval: "warning",
+      rejected: "danger",
+      manual_review: "info",
+    };
+
+    const EVIDENCE_BADGE = {
+      verified: "PASS — matches warehouse decision",
+      mismatch: "FAIL — differs from warehouse decision",
+      not_governed: "WARN — not from governed data",
+      lookup_failed: "WARN — claim lookup failed",
+      no_lookup: "WARN — no claim lookup in trace",
+      no_recommendation: "WARN — no recommendation found",
+      incomplete: "WARN — no final answer from workflow",
+      no_claim: "No claim ID in request",
+    };
+
+    function evidenceClass(ev) {
+      if (ev.verified) return "ok";
+      if (ev.status === "mismatch") return "bad";
+      return ev.status === "no_claim" ? "muted" : "warn";
+    }
+
+    const FACT_LABELS = {
+      plan_type: "Plan",
+      policy_status: "Policy status",
+      total_billed_amount: "Billed amount",
+      icd10_code: "Diagnosis code",
+      diagnosis_category: "Diagnosis category",
+      admission_type: "Admission",
+      length_of_stay_days: "Length of stay (days)",
+    };
+
+    function formatFact(key, value) {
+      if (key === "total_billed_amount" && !isNaN(Number(value))) {
+        return "USD " + Number(value).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      }
+      return String(value);
+    }
+
+    // A leaked ReAct scratchpad / delegation attempt instead of a final answer.
+    const SCRATCHPAD_PATTERNS = [
+      /\bAction:\s*Delegate work to coworker/i,
+      /\bAction Input:\s*\{/i,
+      /^\s*Thought:\s/i,
+      /\bI (?:need to|will|should) delegate\b/i,
+      /is not a valid key, value dictionary/i,
+    ];
+    function isAgentScratchpad(text) {
+      const t = String(text || "");
+      const hits = SCRATCHPAD_PATTERNS.filter((re) => re.test(t)).length;
+      // A real answer can quote one of these; require two signals, or a bare "Thought:" start.
+      return hits >= 2 || /^\s*Thought:\s/i.test(t);
+    }
+
+    function renderEvidence(ev, traceId) {
+      const rows = [];
+      const row = (label, valueHtml) => rows.push(
+        `<div class="ev-row"><span class="ev-label">${escapeHtml(label)}</span><span class="ev-value">${valueHtml}</span></div>`
+      );
+
+      let source = "None";
+      if (ev.data_source === "trino") source = "Trino gold table (governed)";
+      else if (ev.data_source) source = `${ev.data_source} (not governed)`;
+      row("Data source", escapeHtml(source));
+      if (ev.suggested_outcome_label) row("Warehouse decision", escapeHtml(ev.suggested_outcome_label));
+      const noRec = ev.status === "incomplete" ? "None (workflow gave no final answer)" : "Not found in answer";
+      row("Agent recommendation", escapeHtml(ev.recommendation_label || noRec));
+      if (ev.suggested_outcome_reasons?.length) {
+        row("Decision reasons", ev.suggested_outcome_reasons.map(escapeHtml).join("<br>"));
+      }
+      if (ev.risk_flags) {
+        row("Risk checks", ev.risk_flags.length ? ev.risk_flags.map(escapeHtml).join("<br>") : "All standard checks passed");
+      }
+      for (const [key, label] of Object.entries(FACT_LABELS)) {
+        if (ev.facts && ev.facts[key] !== undefined) row(label, escapeHtml(formatFact(key, ev.facts[key])));
+      }
+      if (ev.lookup_error) row("Lookup error", escapeHtml(ev.lookup_error));
+      if (ev.claims_looked_up?.length && !ev.claims_looked_up.includes(ev.claim_id)) {
+        row("Claims looked up", escapeHtml(ev.claims_looked_up.join(", ")));
+      }
+      row("Tools used", ev.tools_used?.length ? ev.tools_used.map(escapeHtml).join("<br>") : "None found in trace");
+      if (ev.ticket_id) {
+        let push = "push failed";
+        if (ev.push_sent) push = "push sent";
+        else if (ev.push_dry_run) push = "no push sent (ntfy_topic not set on the tool)";
+        row("Escalation", escapeHtml(`${ev.ticket_id} · ${push}`));
+      }
+      if (ev.request_id) row("Trino request ID", escapeHtml(ev.request_id));
+      if (traceId) row("Workflow trace ID", escapeHtml(traceId));
+      row("Trace events read", escapeHtml(ev.events_seen ?? 0));
+
+      return `<details class="evidence" open><summary><span>Evidence</span>`
+        + `<span class="verify-badge ${evidenceClass(ev)}">${escapeHtml(EVIDENCE_BADGE[ev.status] || ev.status)}</span></summary>`
+        + `<p class="ev-summary">${escapeHtml(ev.summary || "")}</p>${rows.join("")}</details>`;
+    }
+
+    function addMessage(role, html, extra = "", after = "") {
+      const wrap = document.createElement("div");
+      wrap.className = `msg ${role}`;
+      wrap.innerHTML = role === "system" ? messageShell(role, html) : messageShell(role, `${extra}${html}${after}`);
+      messagesEl.appendChild(wrap);
+      if (after) wrap.scrollIntoView({ block: "start" });
+      else scrollBottom();
+      persistTranscript();
+      return wrap;
+    }
+
+    function showTyping() {
+      const el = document.createElement("div");
+      el.className = "msg assistant";
+      el.id = "typing-indicator";
+      el.innerHTML = `
+        <div class="avatar">Workflow</div>
+        <div class="bubble typing"><span class="spinner"></span>Running workflow. Querying governed warehouse and policy index.</div>`;
+      messagesEl.appendChild(el);
+      scrollBottom();
+    }
+
+    function hideTyping() {
+      document.getElementById("typing-indicator")?.remove();
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const text = input.value.trim();
+      if (!text) return;
+      const scenarioId = pendingScenario && pendingScenario.prompt.trim() === text ? pendingScenario.id : null;
+      pendingScenario = null;
+
+      addMessage("user", escapeHtml(text));
+      input.value = "";
+      input.style.height = "auto";
+      sendBtn.disabled = true;
+      sendBtn.textContent = "Running";
+      showTyping();
+
+      try {
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            message: text,
+            workflow: workflowTarget,
+            ...(scenarioId ? { scenario_id: scenarioId } : {}),
+          }),
+        });
+        const data = await res.json();
+        hideTyping();
+
+        if (!res.ok || data.status === "error" || data.status === "timeout" || data.status === "guardrail_blocked") {
+          const reason = data.reason || data.error || data.hint || "Request failed";
+          let extra = "";
+          if (data.events && data.events.length) {
+            const types = data.events.map(e => e.type || "?").join(", ");
+            extra = `<br><small>Last events: ${escapeHtml(types)}</small>`;
+          }
+          addMessage("system", escapeHtml(reason) + extra);
+          return;
+        }
+
+        const raw = typeof data.output === "string"
+          ? data.output
+          : JSON.stringify(data.output, null, 2);
+        const ev = data.evidence || null;
+        const leaked = ev ? ev.status === "incomplete" : isAgentScratchpad(raw);
+        let extra = "";
+
+        if (ev?.recommendation && !leaked) {
+          extra += `<div class="outcome-tag ${OUTCOME_CLASS[ev.recommendation]}">${escapeHtml(ev.recommendation_label)}</div>`;
+        }
+
+        const badges = [];
+        if (ev) {
+          badges.push(`<span class="verify-badge ${evidenceClass(ev)}">${escapeHtml(EVIDENCE_BADGE[ev.status] || ev.status)}</span>`);
+        }
+        if (ev?.ticket_id) {
+          badges.push(`<span class="verify-badge muted">Escalated · ${escapeHtml(ev.ticket_id)}</span>`);
+        }
+        if (VULNERABLE_CONFIGURED) {
+          badges.push(data.workflow_target === "vulnerable"
+            ? `<span class="verify-badge bad">Vulnerable clone</span>`
+            : `<span class="verify-badge muted">Hardened workflow</span>`);
+        }
+        if (badges.length) {
+          extra += `<div class="badge-row">${badges.join("")}</div>`;
+        }
+
+        if (leaked) {
+          extra += `<div class="review-banner">The workflow did not return a clean recommendation — it exposed the agents' internal steps instead of an answer. This almost always means the deployed workflow failed to run its tools (manager delegation error, wrong manager model, or missing tool credentials). Do not use this output. Re-run, and if it repeats, check the deployed workflow configuration.</div>`;
+        } else if (ev && !ev.verified && ev.status !== "no_claim") {
+          extra += `<div class="review-banner">${escapeHtml(ev.summary)} Do not act on this recommendation without checking the claim record.</div>`;
+        }
+
+        const meta = [];
+        if (data.claim_id) meta.push(`Claim ${data.claim_id}`);
+        if (data.trace_id) meta.push(`Reference ${String(data.trace_id).slice(0, 8)}`);
+        if (data.recovered_from_trace) meta.push("Answer recovered from workflow trace");
+        if (data.attempts && data.attempts > 1) meta.push("Retried after a workflow error");
+        if (meta.length) {
+          extra += `<div class="meta-row">${meta.map(m => escapeHtml(m)).join(" · ")}</div>`;
+        }
+
+        const body = leaked
+          ? `<em>No clean answer returned.</em>`
+            + `<details class="evidence"><summary><span>Raw agent steps</span>`
+            + `<span class="verify-badge warn">internal trace</span></summary>`
+            + `<pre class="ev-raw">${escapeHtml(raw)}</pre></details>`
+          : escapeHtml(raw);
+        addMessage("assistant", body, extra, ev ? renderEvidence(ev, data.trace_id) : "");
+      } catch (err) {
+        hideTyping();
+        addMessage("system", escapeHtml(err.message));
+      } finally {
+        sendBtn.disabled = false;
+        sendBtn.textContent = "Run";
+        input.focus();
+      }
+    });
+
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        form.requestSubmit();
+      }
+    });
+  </script>
+</body>
+</html>

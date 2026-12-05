@@ -13,8 +13,9 @@ Agent converts  →  push_spark_job_to_github  →  GitHub main
 ## Step 1 — GitHub repo and token
 
 1. Create a **public** repo (or use an existing one) with the same layout as `spark-migration-demo/`:
-   - `jobs/spark3_events_etl/events_etl_spark3.py`
-   - `jobs/spark4_events_etl/events_etl_spark4.py`
+   - `spark-migration-demo/jobs/spark3_events_etl/events_etl_spark3.py`
+   - `spark-migration-demo/jobs/spark4_events_etl/events_etl_spark4.py` (baseline; do not overwrite via agent)
+   - `spark-migration-demo/jobs/spark4_events_etl_agent/events_etl_spark4.py` (agent push target)
 2. GitHub → **Settings → Developer settings → Personal access tokens**
    - Classic: scope **`repo`** (for private) or **`public_repo`** (public only)
    - Fine-grained: **Contents: Read and write** on that repository
@@ -69,7 +70,8 @@ Add to **Goal**:
 GitHub push (tool push_spark_job_to_github):
 • Only call after the user explicitly says "push to GitHub" or "approve GitHub push".
 • Pass user_confirmed=true only when they said so in this conversation.
-• repo_path must match our repo layout, e.g. jobs/spark4_events_etl/events_etl_spark4.py
+• repo_path for agent conversions: spark-migration-demo/jobs/spark4_events_etl_agent/events_etl_spark4.py
+  (do not push to spark4_events_etl/ unless the user asks to update the baseline)
 • file_content = full converted Spark 4 source (complete file, not a diff only).
 • After success, tell the user to run the CDE job on Spark 4 VC linked to that repo path.
 • If the tool returns error or pushed=false, report the error; do not claim success.
@@ -86,7 +88,7 @@ Optional: attach **file read** so the agent loads the canonical path before push
 
    ```text
    I approve GitHub push. Push converted events_etl_spark4.py to
-   jobs/spark4_events_etl/events_etl_spark4.py with message "demo: spark4 conversion".
+   spark-migration-demo/jobs/spark4_events_etl_agent/events_etl_spark4.py with message "demo: spark4 conversion".
    (paste file content)
    ```
 

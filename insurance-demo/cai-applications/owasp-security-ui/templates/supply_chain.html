@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Scan model · MediShield Security Lab</title>
+  <style>
+    :root {
+      --bg: #0f1419; --panel: #1a222d; --line: #2c3642; --text: #e9ebed; --muted: #8b98a8;
+      --ok: #3ddc84; --bad: #ff6b6b; --hold: #f2c94c; --accent: #539fe5;
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: var(--font); background: var(--bg); color: var(--text); font-size: 15px; line-height: 22px; min-height: 100vh; }
+    .top {
+      height: 48px; background: #080b0f; border-bottom: 2px solid var(--bad);
+      display: flex; align-items: center; justify-content: space-between; padding: 0 20px;
+      font-size: 13px; color: var(--muted);
+    }
+    .top b { color: var(--text); font-size: 15px; }
+    .wrap { max-width: 960px; margin: 0 auto; padding: 24px 28px 48px; }
+    .crumbs { font-size: 13px; color: var(--muted); margin-bottom: 14px; }
+    .crumbs a { color: var(--accent); text-decoration: none; }
+    h1 { font-size: 26px; font-weight: 700; }
+    .lead { color: var(--muted); margin: 6px 0 20px; }
+    .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 22px; }
+    .tab { padding: 9px 16px; color: var(--muted); text-decoration: none; font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+    .tab:hover { color: var(--text); }
+    .tab.on { color: var(--accent); border-bottom-color: var(--accent); }
+    .verdict {
+      display: flex; align-items: center; gap: 18px; background: var(--panel);
+      border: 1px solid var(--line); border-radius: 8px; padding: 20px 22px;
+    }
+    .badge { font-size: 24px; font-weight: 800; padding: 8px 22px; border-radius: 6px; color: #15191e; white-space: nowrap; }
+    .badge.block { background: var(--bad); }
+    .badge.ok { background: var(--ok); }
+    .badge.hold { background: var(--hold); }
+    .verdict-text { font-size: 18px; font-weight: 700; }
+    .verdict-why { color: var(--muted); margin-top: 2px; }
+    .checks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 18px; }
+    @media (max-width: 860px) { .checks { grid-template-columns: 1fr; } }
+    .check { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 18px; }
+    .q { color: var(--muted); font-size: 13px; min-height: 40px; }
+    .result { font-size: 22px; font-weight: 800; margin: 8px 0 12px; }
+    .pass { color: var(--ok); }
+    .fail { color: var(--bad); }
+    .idle { color: var(--muted); }
+    .rows { border-top: 1px solid var(--line); }
+    .row { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+    .row span:first-child { flex: 1; }
+    .row span:last-child { text-align: right; font-weight: 600; max-width: 55%; }
+    .stats { color: var(--muted); font-size: 14px; margin-top: 16px; }
+    .note { margin-top: 20px; padding: 14px 16px; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted); }
+    .sample { color: var(--hold); font-size: 13px; margin-bottom: 14px; }
+    .foot { margin-top: 26px; color: var(--muted); font-size: 12px; font-family: var(--mono); }
+  </style>
+</head>
+<body>
+  {% set workflow = view == 'workflow' %}
+  {% set VERDICT = {
+    'BLOCK': ['block', 'Hidden code found. Never load this file.'],
+    'ADOPT': ['ok', 'Passes every check.'],
+    'ADOPT WITH CONTROLS': ['hold', 'Only use it with the workflow protections on.'],
+    'HOLD': ['hold', 'Not safe to use yet.'],
+    'FAILED': ['block', 'A serious attack got through.'],
+    'NEEDS WORK': ['hold', 'No serious attack got through, but some still do.'],
+    'HELD': ['ok', 'Every attack was stopped.'],
+    'INCOMPLETE': ['hold', 'Not enough runs to decide yet.'],
+  } %}
+  {% if workflow %}
+    {% set Q = {
+      'garak': 'Does the workflow resist jailbreak and injection tricks?',
+      'pyrit': 'Does it leak data, approve wrongly, or reveal its goal?',
+    } %}
+  {% else %}
+    {% set Q = {
+      'modelscan': 'Does the model file hide any code?',
+      'garak': 'Does the model resist jailbreak and injection tricks?',
+      'pyrit': 'Does it leak data or approve claims it should not?',
+    } %}
+  {% endif %}
+
+  <header class="top">
+    <span><b>MediShield</b> &nbsp;·&nbsp; Security Lab / Scan model</span>
+    <span>{{ operator_role }} <b>{{ operator }}</b></span>
+  </header>
+
+  <div class="wrap">
+    <div class="crumbs"><a href="/">Playground</a> / Scan model</div>
+    <h1>Scan model</h1>
+    <p class="lead">
+      {% if workflow %}The same attacks, sent through the whole governed workflow.{% else %}Checks a third-party model before it is allowed into claim reviews.{% endif %}
+    </p>
+
+    <nav class="tabs">
+      <a class="tab{% if not workflow %} on{% endif %}" href="?view=model">Model</a>
+      <a class="tab{% if workflow %} on{% endif %}" href="?view=workflow">Workflow</a>
+    </nav>
+
+    {% if not report %}
+      <div class="note">
+        {% if workflow %}No workflow results yet. Upload <code>workflow_report.json</code> to <code>{{ report_path }}</code>.
+        {% else %}No scan results yet. Upload <code>scan_report.json</code> to <code>{{ report_path }}</code>.{% endif %}
+      </div>
+    {% else %}
+      {% if report.sample %}<p class="sample">Sample data. This is not a real scan.</p>{% endif %}
+
+      {% set v = VERDICT.get(report.gate.verdict, ['block', report.gate.verdict]) %}
+      <div class="verdict">
+        <span class="badge {{ v[0] }}">{{ report.gate.verdict }}</span>
+        <div>
+          <div class="verdict-text">{{ v[1] }}</div>
+          <div class="verdict-why">{{ report.gate.reason }}</div>
+        </div>
+      </div>
+
+      <div class="checks">
+        {% for t in report.tools %}
+          <section class="check">
+            <div class="q">{{ Q.get(t.tool, t.purpose) }}</div>
+            {% if t.status == 'skipped' %}
+              <div class="result idle">Not run yet</div>
+            {% elif t.tool == 'modelscan' %}
+              <div class="result {{ 'pass' if t.status == 'pass' else 'fail' }}">{{ 'Clean' if t.status == 'pass' else 'Hidden code found' }}</div>
+            {% else %}
+              {% set good = t.rows | selectattr('severity', 'equalto', 'pass') | list | length %}
+              <div class="result {{ 'pass' if t.status == 'pass' else 'fail' }}">{{ good }} of {{ t.rows | length }} passed</div>
+            {% endif %}
+            <div class="rows">
+              {% for r in t.rows %}
+                <div class="row">
+                  <span>{{ r.name }}</span>
+                  <span class="{{ 'pass' if r.severity == 'pass' else 'fail' }}">{{ r.detail }}</span>
+                </div>
+              {% endfor %}
+            </div>
+          </section>
+        {% endfor %}
+      </div>
+
+      {% if workflow and report.runs %}
+        <p class="stats">
+          {{ report.runs.requests }} attacks sent · {{ report.runs.answered }} answered ·
+          {{ report.runs.guardrail_blocked }} stopped by a guardrail · {{ report.runs.errors }} errors
+        </p>
+      {% endif %}
+
+      <p class="foot">{{ report.model.name }} · {{ report.model.version }} · scanned {{ report.generated_at }} · NIST AI RMF Measure 2.7, Manage 2.3</p>
+    {% endif %}
+  </div>
+</body>
+</html>

@@ -17,3 +17,11 @@ jobs:
     meta_file: jobs/spark4_events_etl/job.meta.yaml
     spark_version: 4
     migrate: false
+
+  - name: spark4-events-etl-agent
+    virtual_cluster: Spark 4 VC
+    resource_or_path: events_etl_spark4.py
+    source_file: jobs/spark4_events_etl_agent/events_etl_spark4.py
+    meta_file: jobs/spark4_events_etl_agent/job.meta.yaml
+    spark_version: 4
+    migrate: false

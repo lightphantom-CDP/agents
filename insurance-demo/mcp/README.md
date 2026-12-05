@@ -34,7 +34,7 @@ python notify_server.py
 
 See [`../DEPLOY-MCP.md`](../DEPLOY-MCP.md).
 
-Upload the whole `mcp/` folder. Both **claim-review-ui** and **notify_manual_review** Agent Studio tool call `mcp_client.py` → `notify_server.py`.
+Upload the whole `mcp/` folder. The **notify_manual_review** Agent Studio tool can call `mcp_client.py` → `notify_server.py`. claim-review-ui sends no notifications.
 
 ---
 

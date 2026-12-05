@@ -1,0 +1,5 @@
+job_name: spark4_events_etl_agent
+source_file: events_etl_spark4.py
+spark_version: 4
+migrate: false
+description: Agent-pushed Spark 4 conversion (separate folder from baseline spark4_events_etl)

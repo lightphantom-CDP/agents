@@ -82,18 +82,9 @@ Update **Goal** from [`AGENT-GOAL.md`](AGENT-GOAL.md) (notify section references
 
 ---
 
-## claim-review-ui (optional backup notify)
+## claim-review-ui
 
-The UI can also push when it detects "manual review" in the agent response:
-
-```text
-NTFY_TOPIC=leon-hospital-claims
-HOSPITAL_NAME=Leon Hospital
-NOTIFY_ENABLED=true
-USE_MCP_NOTIFY=false
-```
-
-Restart claim-review-ui after changing env vars.
+The UI does not send notifications. It shows the ticket returned by `notify_manual_review` in its evidence panel, including whether the push was sent or was a dry run (no `ntfy_topic` on the tool).
 
 ---
 

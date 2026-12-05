@@ -1,0 +1,4 @@
+# Fallback engine (CANDIDATE_ENGINE=llamacpp) for runtimes too old for the vLLM CPU wheel.
+# >=0.2.72 fixes CVE-2024-34359 (template injection via a malicious chat_template in GGUF metadata)
+llama-cpp-python[server]>=0.2.72
+huggingface_hub>=0.23

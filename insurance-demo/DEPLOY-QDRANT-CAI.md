@@ -86,7 +86,7 @@ Agent Studio tool config: `qdrant_path` (not `qdrant_url`). See `agent/tools/REA
 
 ### Option C — Script application (Python 3.10)
 
-Use the latest `cai-applications/qdrant/run_qdrant.py` (daemon on **6333**, exits 0 → **Running** status).
+Use the latest `cai-applications/qdrant/run_qdrant.py` (background daemon on **`CDSW_APP_PORT`**, usually 8100; the PBJ kernel gateway uses 8888). The Application URL then proxies to Qdrant and status turns **Running**.
 
 | Field | Value |
 |---|---|

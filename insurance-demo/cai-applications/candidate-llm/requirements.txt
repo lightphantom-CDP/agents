@@ -1,0 +1,3 @@
+# vLLM itself is installed from the pinned official CPU wheel by start.py / cdsw-build.sh
+# (the wheel URL depends on the runtime's glibc, so it cannot live in this file).
+huggingface_hub>=0.23

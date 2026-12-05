@@ -1,0 +1,225 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AllOpsViaCloudFormationOnly",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:CopyImage",
+        "ec2:CreateSnapshot",
+        "ec2:DeleteSnapshot",
+        "ec2:DeleteVolume",
+        "ec2:DeregisterImage",
+        "ec2:CreateVolume",
+        "ec2:CreateLaunchTemplate",
+        "ec2:CreateLaunchTemplateVersion",
+        "ec2:ModifyLaunchTemplate",
+        "ec2:ModifyInstanceAttribute",
+        "ec2:ModifySubnetAttribute",
+        "ec2:ModifyVpcAttribute",
+        "ec2:CreatePlacementGroup",
+        "ec2:AllocateAddress",
+        "ec2:ReleaseAddress",
+        "ec2:DisassociateAddress",
+        "ec2:AssociateRouteTable",
+        "ec2:DisassociateRouteTable",
+        "ec2:CreateRoute",
+        "ec2:ImportKeyPair",
+        "cloudformation:UpdateStack",
+        "cloudwatch:PutMetricAlarm",
+        "rds:ModifyDBParameterGroup",
+        "rds:ModifyDBInstance"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "ForAnyValue:StringEquals": {
+          "aws:CalledVia": "cloudformation.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Sid": "CfnCreateWithProjectTag",
+      "Effect": "Allow",
+      "Action": [
+        "rds:CreateDBInstance",
+        "rds:CreateDBSubnetGroup",
+        "rds:CreateDBParameterGroup"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "ForAnyValue:StringEquals": {
+          "aws:CalledVia": "cloudformation.amazonaws.com"
+        },
+        "StringEquals": {
+          "aws:RequestTag/Project": "${aws:PrincipalTag/Project}"
+        }
+      }
+    },
+    {
+      "Sid": "RunInstancesViaCloudFormation",
+      "Effect": "Allow",
+      "Action": "ec2:RunInstances",
+      "Resource": "*",
+      "Condition": {
+        "ForAnyValue:StringEquals": {
+          "aws:CalledVia": "cloudformation.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Sid": "RunInstancesSupportingResources",
+      "Effect": "Allow",
+      "Action": "ec2:RunInstances",
+      "Resource": [
+        "arn:aws:ec2:ap-southeast-3::image/ami-*",
+        "arn:aws:ec2:ap-southeast-3:981304421142:subnet/*",
+        "arn:aws:ec2:ap-southeast-3:981304421142:network-interface/*",
+        "arn:aws:ec2:ap-southeast-3:981304421142:security-group/*",
+        "arn:aws:ec2:ap-southeast-3:981304421142:key-pair/*"
+      ]
+    },
+    {
+      "Sid": "RunInstancesWithClouderaRequestTag",
+      "Effect": "Allow",
+      "Action": "ec2:RunInstances",
+      "Resource": [
+        "arn:aws:ec2:ap-southeast-3:981304421142:instance/*",
+        "arn:aws:ec2:ap-southeast-3:981304421142:volume/*"
+      ],
+      "Condition": {
+        "StringLike": {
+          "aws:RequestTag/Cloudera-Resource-Name": "crn:cdp:*"
+        }
+      }
+    },
+    {
+      "Sid": "DenyRunInstancesOutsideClouderaVpc",
+      "Effect": "Deny",
+      "Action": "ec2:RunInstances",
+      "Resource": [
+        "arn:aws:ec2:ap-southeast-3:981304421142:subnet/*",
+        "arn:aws:ec2:ap-southeast-3:981304421142:network-interface/*"
+      ],
+      "Condition": {
+        "StringNotEquals": {
+          "ec2:Vpc": "arn:aws:ec2:ap-southeast-3:981304421142:vpc/vpc-0091dba2d805da830"
+        }
+      }
+    },
+    {
+      "Sid": "LiftieDwhCreatesViaCloudFormationOnly",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:RevokeSecurityGroupIngress",
+        "ec2:AuthorizeSecurityGroupEgress",
+        "ec2:RevokeSecurityGroupEgress",
+        "ec2:DeleteLaunchTemplate",
+        "autoscaling:CreateAutoScalingGroup",
+        "autoscaling:DeleteAutoScalingGroup",
+        "eks:CreateCluster",
+        "eks:DeleteCluster"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "ForAnyValue:StringEquals": {
+          "aws:CalledVia": "cloudformation.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Sid": "AllowSGCreationInClouderaVpc",
+      "Effect": "Allow",
+      "Action": "ec2:CreateSecurityGroup",
+      "Resource": [
+        "arn:aws:ec2:ap-southeast-3:981304421142:vpc/vpc-0091dba2d805da830",
+        "arn:aws:ec2:ap-southeast-3:981304421142:security-group/*"
+      ]
+    },
+    {
+      "Sid": "AllowSgRuleEditsOnlyInClouderaVpc",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:AuthorizeSecurityGroupIngress",
+        "ec2:RevokeSecurityGroupIngress",
+        "ec2:AuthorizeSecurityGroupEgress",
+        "ec2:RevokeSecurityGroupEgress"
+      ],
+      "Resource": "arn:aws:ec2:ap-southeast-3:981304421142:security-group/*",
+      "Condition": {
+        "ArnLike": {
+          "ec2:Vpc": "arn:aws:ec2:ap-southeast-3:981304421142:vpc/vpc-0091dba2d805da830"
+        }
+      }
+    },
+    {
+      "Sid": "DeleteSecurityGroupInClouderaVpc",
+      "Effect": "Allow",
+      "Action": "ec2:DeleteSecurityGroup",
+      "Resource": "arn:aws:ec2:ap-southeast-3:981304421142:security-group/*",
+      "Condition": {
+        "ArnLike": {
+          "ec2:Vpc": "arn:aws:ec2:ap-southeast-3:981304421142:vpc/vpc-0091dba2d805da830"
+        }
+      }
+    },
+    {
+      "Sid": "AllowELBOnlyFromCrossAccountRole",
+      "Effect": "Allow",
+      "Action": [
+        "elasticloadbalancing:CreateLoadBalancer",
+        "elasticloadbalancing:CreateTargetGroup",
+        "elasticloadbalancing:CreateListener",
+        "elasticloadbalancing:RegisterTargets",
+        "elasticloadbalancing:DeregisterTargets",
+        "elasticloadbalancing:ModifyLoadBalancerAttributes",
+        "elasticloadbalancing:AddTags"
+      ],
+      "Resource": [
+        "arn:aws:elasticloadbalancing:ap-southeast-3:981304421142:loadbalancer/*",
+        "arn:aws:elasticloadbalancing:ap-southeast-3:981304421142:targetgroup/*",
+        "arn:aws:elasticloadbalancing:ap-southeast-3:981304421142:listener/*"
+      ],
+      "Condition": {
+        "ArnLike": {
+          "aws:PrincipalArn": [
+            "arn:aws:iam::981304421142:role/lhminimalfinal-crossaccount",
+            "arn:aws:sts::981304421142:assumed-role/lhminimalfinal-crossaccount/*"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "ReadonlyReadSecurityGroupsForELB",
+      "Effect": "Allow",
+      "Action": "ec2:GetSecurityGroupsForVpc",
+      "Resource": "*"
+    },
+    {
+      "Sid": "ManageInlineOnClouderaNodeRoles",
+      "Effect": "Allow",
+      "Action": [
+        "iam:PutRolePolicy",
+        "iam:DeleteRolePolicy",
+        "iam:GetRolePolicy"
+      ],
+      "Resource": [
+        "arn:aws:iam::981304421142:role/liftie-*-eks-worker-nodes",
+        "arn:aws:iam::981304421142:role/cdp-liftie-instance-profile",
+        "arn:aws:iam::981304421142:role/env-*-dwx-stack-NodeInstanceRole-*"
+      ]
+    },
+    {
+      "Sid": "DenyInlineOnServiceAndMasterRoles",
+      "Effect": "Deny",
+      "Action": [
+        "iam:PutRolePolicy",
+        "iam:DeleteRolePolicy"
+      ],
+      "Resource": [
+        "arn:aws:iam::981304421142:role/liftie-*-eks-service-role",
+        "arn:aws:iam::981304421142:role/env-*-dwx-stack-EKSServiceRole-*",
+        "arn:aws:iam::981304421142:role/cdp-eks-master-role"
+      ]
+    }
+  ]
+}

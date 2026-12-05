@@ -10,6 +10,8 @@ from __future__ import annotations
 import json
 import os
 import re
+import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -18,6 +20,8 @@ from pydantic import BaseModel, Field, field_validator
 
 OUTPUT_KEY = "tool_output"
 CLAIM_ID_RE = re.compile(r"^CLM-\d{5}$", re.IGNORECASE)
+TABLE_NAME_RE = re.compile(r"^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+){0,2}$")
+DEFAULT_AGENT_ID = "medishield-agent-1"
 
 FEATURE_COLUMNS = [
     "claim_id",
@@ -80,7 +84,7 @@ class UserParameters(BaseModel):
     )
     trino_password: str = Field(
         default="",
-        description="Optional. Prefer WORKLOAD_PASSWORD env (CAI User Settings).",
+        description="CDP workload password. Required in Agent Studio: tools do not see CAI env vars.",
     )
     trino_jwt: str = Field(
         default="",
@@ -164,7 +168,13 @@ def workflow_data_root() -> Path:
 
 
 def normalize_claim_id(raw: str) -> str:
+    # Tolerate common agent/user variants before strict validation:
+    # "clm 50021", "clm50021", "CLM_50021", "CLM-50021 ." -> "CLM-50021".
     claim_id = raw.strip().upper()
+    compact = re.sub(r"[^A-Z0-9]", "", claim_id)
+    match = re.match(r"^(CLM)(\d{5})$", compact)
+    if match:
+        claim_id = f"{match.group(1)}-{match.group(2)}"
     if not CLAIM_ID_RE.match(claim_id):
         raise ValueError(f"Invalid claim_id format: {raw!r} (expected CLM-50021)")
     return claim_id
@@ -173,11 +183,16 @@ def normalize_claim_id(raw: str) -> str:
 def resolve_table(config: UserParameters) -> str:
     table = (config.gold_table or "").strip()
     if table.count(".") >= 2:
-        return table
-    name = table or "claim_features_v1"
-    if "." in name:
-        return f"{config.trino_catalog}.{name}"
-    return f"{config.trino_catalog}.{config.trino_schema}.{name}"
+        resolved = table
+    else:
+        name = table or "claim_features_v1"
+        if "." in name:
+            resolved = f"{config.trino_catalog}.{name}"
+        else:
+            resolved = f"{config.trino_catalog}.{config.trino_schema}.{name}"
+    if not TABLE_NAME_RE.match(resolved):
+        raise ValueError(f"Invalid gold_table identifier: {resolved!r}")
+    return resolved
 
 
 def trino_connection_settings(config: UserParameters) -> dict[str, Any] | None:
@@ -256,7 +271,49 @@ def resolve_trino_auth(config: UserParameters, user: str) -> Any:
     return None
 
 
-def load_via_trino(config: UserParameters, claim_id: str) -> tuple[dict[str, Any] | None, str | None]:
+def agent_id() -> str:
+    return os.getenv("MEDISHIELD_AGENT_ID", DEFAULT_AGENT_ID).strip() or DEFAULT_AGENT_ID
+
+
+def is_access_denied(error: str | None) -> bool:
+    return bool(error) and "access denied" in error.lower()
+
+
+def security_context(
+    request_id: str,
+    *,
+    authorization: str,
+    event_type: str,
+    resource: str | None = None,
+    trino_user: str | None = None,
+    data_source: str | None = None,
+    reason: str | None = None,
+) -> dict[str, Any]:
+    """Security telemetry returned with every result so it is captured in the Phoenix tool span."""
+    context: dict[str, Any] = {
+        "event_type": event_type,
+        "request_id": request_id,
+        "agent_id": agent_id(),
+        "operation": "SELECT",
+        "access_mode": "read_only",
+        "authorization": authorization,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }
+    if resource:
+        context["resource"] = resource
+    if trino_user:
+        context["trino_user"] = trino_user
+    if data_source:
+        context["data_source"] = data_source
+        context["governed_source"] = data_source == "trino"
+    if reason:
+        context["reason"] = reason
+    return context
+
+
+def load_via_trino(
+    config: UserParameters, claim_id: str, request_id: str
+) -> tuple[dict[str, Any] | None, str | None]:
     settings = trino_connection_settings(config)
     if not settings:
         return None, "Trino not configured (set trino_host or TRINO_HOST)"
@@ -268,8 +325,8 @@ def load_via_trino(config: UserParameters, claim_id: str) -> tuple[dict[str, Any
         auth = resolve_trino_auth(config, user)
         if not auth:
             return None, (
-                "Trino auth not configured. Set WORKLOAD_PASSWORD in CAI User Settings "
-                "(and matching workload password in CDP Profile), or paste a Knox JWT in trino_jwt."
+                "Trino auth not configured. Set trino_password (CDP workload password) or trino_jwt "
+                "in the tool user parameters; Agent Studio tools do not see CAI env vars."
             )
         configure_no_proxy_for_host(settings["host"])
     except ImportError as exc:
@@ -284,12 +341,17 @@ def load_via_trino(config: UserParameters, claim_id: str) -> tuple[dict[str, Any
             catalog=settings["catalog"],
             schema=settings["schema"],
             http_scheme=settings["http_scheme"],
+            source=agent_id(),
+            client_tags=[f"request_id={request_id}"],
         )
         table = resolve_table(config)
         cols = ", ".join(FEATURE_COLUMNS)
-        query = f"SELECT {cols} FROM {table} WHERE claim_id = '{claim_id}' LIMIT 1"
+        query = (
+            f"/* {agent_id()} request_id={request_id} */ "
+            f"SELECT {cols} FROM {table} WHERE claim_id = ? LIMIT 1"
+        )
         cur = conn.cursor()
-        cur.execute(query)
+        cur.execute(query, (claim_id,))
         row = cur.fetchone()
         if not row:
             return None, f"Trino OK but no row for claim_id={claim_id} in {table}"
@@ -320,15 +382,16 @@ def load_via_demo_json(claim_id: str) -> dict[str, Any] | None:
 def load_via_spark(table: str, claim_id: str) -> pd.DataFrame | None:
     try:
         from pyspark.sql import SparkSession
+        from pyspark.sql.functions import col
 
         spark = SparkSession.builder.getOrCreate()
-        query = f"""
-            SELECT {", ".join(FEATURE_COLUMNS)}
-            FROM {table}
-            WHERE claim_id = '{claim_id}'
-            LIMIT 1
-        """
-        return spark.sql(query).toPandas()
+        return (
+            spark.table(table)
+            .where(col("claim_id") == claim_id)
+            .select(*FEATURE_COLUMNS)
+            .limit(1)
+            .toPandas()
+        )
     except Exception:
         return None
 
@@ -427,60 +490,125 @@ def enrich_row(row: dict[str, Any]) -> dict[str, Any]:
     return row
 
 
+def with_security(out: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
+    out["security"] = context
+    return out
+
+
 def run_tool(config: UserParameters, args: ToolParameters) -> Any:
+    request_id = uuid.uuid4().hex
     try:
         claim_id = normalize_claim_id(args.claim_id)
     except ValueError as exc:
-        return {"error": str(exc)}
+        return with_security(
+            {"error": str(exc)},
+            security_context(
+                request_id,
+                authorization="DENIED",
+                event_type="AI_AGENT_INVALID_TOOL_INPUT",
+                reason="claim_id failed validation; no query was sent to Trino",
+            ),
+        )
+
+    try:
+        resource = resolve_table(config)
+    except ValueError as exc:
+        return with_security(
+            {"error": str(exc)},
+            security_context(
+                request_id,
+                authorization="DENIED",
+                event_type="AI_AGENT_INVALID_TOOL_CONFIG",
+                reason="gold_table is not a plain catalog.schema.table identifier",
+            ),
+        )
+
+    trino_user = resolve_trino_user(config)
+
+    def allowed(out: dict[str, Any], data_source: str) -> dict[str, Any]:
+        out["data_source"] = data_source
+        return with_security(
+            enrich_row(out),
+            security_context(
+                request_id,
+                authorization="ALLOWED",
+                event_type="AI_AGENT_DATA_READ",
+                resource=resource,
+                trino_user=trino_user if data_source == "trino" else None,
+                data_source=data_source,
+            ),
+        )
 
     errors: list[str] = []
 
     # 1) Trino first (governed gold table — same as Hue)
-    row, trino_err = load_via_trino(config, claim_id)
+    row, trino_err = load_via_trino(config, claim_id, request_id)
     if row:
-        row["data_source"] = "trino"
-        return enrich_row(row)
+        return allowed(row, "trino")
     if trino_err:
         errors.append(trino_err)
+
+    # Fail closed: falling back to Spark/Parquet/JSON here would bypass Ranger.
+    if is_access_denied(trino_err):
+        return with_security(
+            {
+                "error": f"Access denied reading {resource}",
+                "agent_instruction": "Stop. Do not recommend a decision; report an access error.",
+                "errors": errors,
+            },
+            security_context(
+                request_id,
+                authorization="DENIED",
+                event_type="AI_AGENT_DATA_ACCESS_DENIED",
+                resource=resource,
+                trino_user=trino_user,
+                data_source="trino",
+                reason="Trino/Ranger denied the read; fallbacks skipped",
+            ),
+        )
 
     # 2) Spark (if workload has Spark + hive access)
     df = load_via_spark(config.gold_table, claim_id)
     if df is not None and not df.empty:
-        out = enrich_row(row_to_dict(df.iloc[0]))
-        out["data_source"] = "spark"
-        return out
+        return allowed(row_to_dict(df.iloc[0]), "spark")
     errors.append(f"spark:{config.gold_table}")
 
     # 3) Parquet export (optional)
     df = load_via_parquet(config, claim_id)
     if df is not None and not df.empty:
-        out = enrich_row(row_to_dict(df.iloc[0]))
-        out["data_source"] = "parquet"
-        return out
+        return allowed(row_to_dict(df.iloc[0]), "parquet")
     errors.append("parquet")
 
     # 4) Workshop demo file only if explicitly allowed
     if config.use_demo_fallback:
         row = load_via_demo_json(claim_id)
         if row:
-            row["data_source"] = "demo_claims.json"
-            return enrich_row(row)
+            return allowed(row, "demo_claims.json")
         errors.append("demo_claims.json")
     else:
         errors.append("demo_claims.json skipped (use_demo_fallback=false)")
 
     settings = trino_connection_settings(config)
-    return {
-        "error": f"Claim not found: {claim_id}",
-        "hint": (
-            "Configure trino_host in tool settings. Hue URL is NOT the Trino host — "
-            "ask your admin for the Trino coordinator hostname."
+    return with_security(
+        {
+            "error": f"Claim not found: {claim_id}",
+            "hint": (
+                "Configure trino_host in tool settings. Hue URL is NOT the Trino host — "
+                "ask your admin for the Trino coordinator hostname."
+            ),
+            "trino_configured": bool(settings),
+            "trino_target": settings,
+            "gold_table": resource,
+            "errors": errors,
+        },
+        security_context(
+            request_id,
+            authorization="NOT_FOUND",
+            event_type="AI_AGENT_DATA_READ_FAILED",
+            resource=resource,
+            trino_user=trino_user,
         ),
-        "trino_configured": bool(settings),
-        "trino_target": settings,
-        "gold_table": resolve_table(config),
-        "errors": errors,
-    }
+    )
 
 
 if __name__ == "__main__":

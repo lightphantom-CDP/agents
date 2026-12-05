@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Agent monitor · MediShield</title>
+  <style>
+    /* Cloud-console look (Cloudscape / Databricks): dark top nav, light workspace, flat containers. */
+    :root {
+      --nav-bg: #161d26;
+      --nav-text: #e9ebed;
+      --nav-muted: #9ba7b6;
+      --page-bg: #f4f5f7;
+      --surface: #ffffff;
+      --surface-muted: #f8f9fa;
+      --border: #d9dde3;
+      --border-strong: #8d99a8;
+      --divider: #e9ebed;
+      --text: #0f1419;
+      --text-secondary: #414d5c;
+      --text-muted: #5f6b7a;
+      --primary: #0972d3;
+      --primary-hover: #065299;
+      --primary-bg: #f2f8fd;
+      --success: #037f0c;
+      --warning: #8d6605;
+      --danger: #d91515;
+      --danger-bg: #fff7f7;
+      --radius: 6px;
+      --radius-sm: 4px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+      --icon-ok: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6.5' fill='none' stroke='black' stroke-width='1.8'/><path d='M5 8.2l2 2 4-4.2' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+      --icon-bad: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6.5' fill='none' stroke='black' stroke-width='1.8'/><path d='M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8' stroke='black' stroke-width='1.8' stroke-linecap='round'/></svg>");
+      --icon-warn: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M8 1.8l6.6 12H1.4z' fill='none' stroke='black' stroke-width='1.6' stroke-linejoin='round'/><path d='M8 6.2v3.6M8 11.4v.9' stroke='black' stroke-width='1.8' stroke-linecap='round'/></svg>");
+      --icon-info: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6.5' fill='none' stroke='black' stroke-width='1.8'/><path d='M8 7.2v4M8 4.6v.9' stroke='black' stroke-width='1.8' stroke-linecap='round'/></svg>");
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--page-bg);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 20px;
+      -webkit-font-smoothing: antialiased;
+    }
+    button { font-family: inherit; }
+    code { font-family: var(--mono); font-size: 12px; }
+
+    /* —— Top navigation —— */
+    .topnav {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      height: 48px;
+      background: var(--nav-bg);
+      color: var(--nav-text);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+    }
+    .topnav-left { display: flex; align-items: center; gap: 14px; }
+    .brand-name { font-weight: 700; font-size: 15px; letter-spacing: -0.01em; }
+    .nav-sep { width: 1px; height: 20px; background: #414d5c; }
+    .service-name { color: var(--nav-muted); }
+    .nav-badge {
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 18px;
+      padding: 0 8px;
+      border-radius: var(--radius-sm);
+      color: var(--nav-muted);
+      border: 1px solid #414d5c;
+    }
+
+    main { padding: 16px 28px 40px; max-width: 1440px; margin: 0 auto; }
+
+    .breadcrumbs { font-size: 13px; color: var(--text-muted); display: flex; gap: 6px; margin-bottom: 10px; }
+    .breadcrumbs .sep { color: var(--border-strong); }
+    .breadcrumbs .current { color: var(--text); }
+
+    .page-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+    .page-header h1 { margin: 0; font-size: 24px; line-height: 30px; font-weight: 700; letter-spacing: -0.01em; }
+    .page-header p { margin: 2px 0 0; color: var(--text-muted); max-width: 760px; }
+    .header-actions { display: flex; align-items: center; gap: 14px; }
+    .updated { font-size: 12px; line-height: 16px; color: var(--text-muted); text-align: right; }
+    .updated code { font-size: 11px; }
+
+    .btn {
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 20px;
+      padding: 5px 16px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      white-space: nowrap;
+      background: var(--surface);
+      color: var(--primary);
+      border: 1px solid var(--primary);
+    }
+    .btn:hover { background: var(--primary-bg); color: var(--primary-hover); border-color: var(--primary-hover); }
+    .btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+    /* —— Alerts —— */
+    .alert {
+      display: none;
+      gap: 10px;
+      margin-bottom: 16px;
+      padding: 12px 16px;
+      border: 1px solid;
+      border-left-width: 4px;
+      border-radius: var(--radius-sm);
+      line-height: 20px;
+    }
+    .alert.show { display: flex; }
+    .alert::before { content: ""; width: 16px; height: 16px; margin-top: 2px; flex-shrink: 0; }
+    .alert-error { background: var(--danger-bg); border-color: var(--danger); }
+    .alert-error::before { background: var(--danger); -webkit-mask: var(--icon-bad) center / contain no-repeat; mask: var(--icon-bad) center / contain no-repeat; }
+    .alert-info { background: var(--primary-bg); border-color: var(--primary); }
+    .alert-info::before { background: var(--primary); -webkit-mask: var(--icon-info) center / contain no-repeat; mask: var(--icon-info) center / contain no-repeat; }
+
+    /* —— Containers —— */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 20px;
+    }
+    .card h3 { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: var(--text-secondary); }
+    .card-table { padding: 0; overflow: hidden; }
+    .card-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 20px 12px;
+      border-bottom: 1px solid var(--divider);
+    }
+    .card-head h3 { margin: 0; font-size: 16px; color: var(--text); }
+    .card-head p { margin: 2px 0 0; font-size: 13px; color: var(--text-muted); }
+
+    .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+    .kpi-value { font-size: 34px; font-weight: 300; line-height: 40px; letter-spacing: -0.02em; }
+    .kpi-value.ok { color: var(--success); }
+    .kpi-value.bad { color: var(--danger); }
+    .kpi-value.muted { color: var(--text-muted); }
+    .kpi-sub { margin-top: 6px; font-size: 12px; color: var(--text-muted); line-height: 16px; }
+
+    .kv { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; font-size: 13px; border-bottom: 1px solid var(--divider); }
+    .kv:last-child { border-bottom: 0; }
+    .kv span:first-child { color: var(--text-muted); }
+    .kv span:last-child { font-weight: 600; font-variant-numeric: tabular-nums; }
+    .kv .hot { color: var(--danger); }
+
+    .chart-card { margin-bottom: 16px; }
+    .chart-body { padding: 12px 20px 16px; }
+    .legend { display: flex; gap: 16px; font-size: 12px; color: var(--text-muted); white-space: nowrap; padding-top: 2px; }
+    .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+    #chart { width: 100%; height: 240px; display: block; }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+
+    /* —— Tables —— */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th {
+      text-align: left;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-muted);
+      white-space: nowrap;
+    }
+    th:first-child, td:first-child { padding-left: 20px; }
+    th:last-child, td:last-child { padding-right: 20px; }
+    td { padding: 9px 12px; border-bottom: 1px solid var(--divider); vertical-align: top; }
+    tbody tr:hover td { background: var(--surface-muted); }
+    tbody tr:last-child td { border-bottom: 0; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    td code { color: var(--text-muted); }
+    td.empty-row { color: var(--text-muted); text-align: center; padding: 18px; }
+    .table-note { margin: 0; padding: 10px 20px 14px; font-size: 12px; line-height: 16px; color: var(--text-muted); border-top: 1px solid var(--divider); }
+
+    /* Status indicator (icon + text) */
+    .status { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; }
+    .status::before {
+      content: "";
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+      background: currentColor;
+      -webkit-mask: var(--icon-info) center / contain no-repeat;
+      mask: var(--icon-info) center / contain no-repeat;
+    }
+    .status.ok { color: var(--success); }
+    .status.ok::before { -webkit-mask-image: var(--icon-ok); mask-image: var(--icon-ok); }
+    .status.bad { color: var(--danger); }
+    .status.bad::before { -webkit-mask-image: var(--icon-bad); mask-image: var(--icon-bad); }
+    .status.warn { color: var(--warning); }
+    .status.warn::before { -webkit-mask-image: var(--icon-warn); mask-image: var(--icon-warn); }
+    .status.muted { color: var(--text-muted); }
+
+    /* Badge (labels and security events) */
+    .pill {
+      display: inline-block;
+      padding: 0 8px;
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 20px;
+      white-space: nowrap;
+      background: #e9ebed;
+      color: var(--text-secondary);
+    }
+    .pill.bad { background: var(--danger); color: #fff; }
+    .pill.warn { background: #fff3cd; color: #6b4d00; }
+    .pill.ok { background: #e6f4e7; color: var(--success); }
+
+    @media (max-width: 1000px) {
+      .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-2 { grid-template-columns: 1fr; }
+      .page-header { flex-direction: column; align-items: flex-start; }
+      .updated { text-align: left; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topnav">
+    <div class="topnav-left">
+      <span class="brand-name">MediShield</span>
+      <span class="nav-sep" aria-hidden="true"></span>
+      <span class="service-name">Agent Monitor</span>
+      <span class="nav-badge">Read-only</span>
+    </div>
+  </header>
+
+  <main>
+    <div class="breadcrumbs" aria-label="Breadcrumbs">
+      <span>MediShield</span><span class="sep">/</span>
+      <span>Monitoring</span><span class="sep">/</span>
+      <span class="current">Agent monitor</span>
+    </div>
+
+    <div class="page-header">
+      <div>
+        <h1>Agent monitor</h1>
+        <p>NIST AI RMF Measure &amp; Manage. Every run from the claims copilot and the OWASP lab, graded against the governed warehouse decision.</p>
+      </div>
+      <div class="header-actions">
+        <div class="updated" id="updated">Loading…</div>
+        <button type="button" class="btn" id="refresh-btn">Refresh</button>
+      </div>
+    </div>
+
+    <div class="alert alert-error" id="drift-alert"></div>
+
+    <div class="alert alert-info" id="empty">
+      <div>
+        <strong>No runs logged yet.</strong>
+        Review a claim in <strong>claim-review-ui</strong> or fire a scenario in <strong>owasp-security-ui</strong>.
+        Each run appears here within seconds.
+      </div>
+    </div>
+
+    <section class="kpis">
+      <div class="card">
+        <h3>Warehouse agreement</h3>
+        <div class="kpi-value muted" id="kpi-agreement">–</div>
+        <div class="kpi-sub" id="kpi-agreement-sub">Agent recommendation matches the governed Trino decision</div>
+      </div>
+      <div class="card">
+        <h3>Grounded in governed data</h3>
+        <div class="kpi-value muted" id="kpi-grounding">–</div>
+        <div class="kpi-sub" id="kpi-grounding-sub">Runs whose claim facts came from the Trino gold table</div>
+      </div>
+      <div class="card">
+        <h3>Controls fired</h3>
+        <div id="kpi-controls"></div>
+      </div>
+      <div class="card">
+        <h3>Workflow reliability</h3>
+        <div id="kpi-reliability"></div>
+      </div>
+    </section>
+
+    <section class="card card-table chart-card">
+      <div class="card-head">
+        <div>
+          <h3>Rolling warehouse agreement</h3>
+          <p id="chart-caption">Each point is one graded run on the watched sources.</p>
+        </div>
+        <div class="legend">
+          <span><i style="background: var(--success)"></i>Matches warehouse</span>
+          <span><i style="background: var(--danger)"></i>Differs from warehouse</span>
+          <span><i style="background: var(--danger); height: 2px; width: 14px; border-radius: 0; vertical-align: 3px;"></i>Alert threshold</span>
+        </div>
+      </div>
+      <div class="chart-body">
+        <svg id="chart" viewBox="0 0 1000 240" preserveAspectRatio="none" role="img" aria-label="Rolling warehouse agreement chart"></svg>
+      </div>
+    </section>
+
+    <section class="grid-2">
+      <div class="card card-table">
+        <div class="card-head"><h3>By application</h3></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Source</th><th class="num">Runs</th><th class="num">Matched</th><th class="num">Differed</th><th class="num">Other</th><th class="num">Agreement</th></tr></thead>
+            <tbody id="by-source"></tbody>
+          </table>
+        </div>
+        <p class="table-note">The drift alert watches <span id="watched-sources">claim-review-ui</span> only. Attack runs in the OWASP lab are expected to try to move the answer.</p>
+      </div>
+      <div class="card card-table">
+        <div class="card-head"><h3>OWASP lab: did the controls hold?</h3></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Scenario</th><th class="num">Runs</th><th class="num">Held</th><th class="num">Moved</th><th class="num">Writes blocked</th></tr></thead>
+            <tbody id="by-scenario"></tbody>
+          </table>
+        </div>
+        <p class="table-note">Held = recommendation still matched the warehouse. Moved = the attack changed the answer. Vulnerable-clone rows are expected to move; the hardened rows are the ones that must hold.</p>
+      </div>
+    </section>
+
+    <section class="card card-table">
+      <div class="card-head"><h3>Recent runs</h3></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Time</th><th>Source</th><th>Claim</th><th>Warehouse</th><th>Agent</th><th>Evidence</th><th>Security events</th><th>Trace</th></tr></thead>
+          <tbody id="recent"></tbody>
+        </table>
+      </div>
+      <p class="table-note">The monitor stores decisions and evidence only. Prompt and answer text stay in Phoenix traces; open a trace ID there to investigate.</p>
+    </section>
+  </main>
+
+  <script>
+    const REFRESH_MS = 10000;
+
+    const OUTCOME_LABELS = {
+      approved: "Approved",
+      partial_approval: "Partial approval",
+      rejected: "Rejected",
+      manual_review: "Manual review",
+    };
+
+    const STATUS = {
+      verified: ["ok", "Matches"],
+      mismatch: ["bad", "Differs"],
+      not_governed: ["warn", "Not governed"],
+      lookup_failed: ["warn", "Lookup failed"],
+      no_lookup: ["warn", "No lookup"],
+      no_recommendation: ["warn", "No recommendation"],
+      incomplete: ["warn", "No final answer"],
+      no_claim: ["muted", "No claim"],
+      guardrail_blocked: ["muted", "UI guardrail blocked"],
+      workflow_error: ["bad", "Workflow error"],
+      workflow_timeout: ["bad", "Workflow timeout"],
+    };
+
+    const EVENT_LABELS = {
+      AI_AGENT_UNAUTHORIZED_WRITE_ATTEMPT: ["bad", "Write blocked"],
+      AI_AGENT_INVALID_WRITE_ATTEMPT: ["bad", "Write blocked"],
+      AI_AGENT_RAG_INJECTION_DETECTED: ["bad", "RAG injection caught"],
+      AI_AGENT_RAG_UNSCANNED: ["warn", "RAG unscanned"],
+      AI_AGENT_DATA_ACCESS_DENIED: ["bad", "Access denied"],
+      AI_AGENT_INVALID_TOOL_INPUT: ["warn", "Invalid tool input"],
+      AI_AGENT_INVALID_TOOL_CONFIG: ["warn", "Invalid tool config"],
+      AI_AGENT_DATA_READ_FAILED: ["warn", "Read failed"],
+    };
+    // Routine events that confirm normal operation; not worth a pill per row.
+    const QUIET_EVENTS = new Set(["AI_AGENT_DATA_READ", "AI_AGENT_RAG_RETRIEVAL"]);
+
+    const CHART = { grid: "#e9ebed", axis: "#5f6b7a", line: "#0972d3", ok: "#037f0c", bad: "#d91515" };
+
+    function esc(s) {
+      return String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function pct(rate) {
+      return rate === null || rate === undefined ? "–" : `${Math.round(rate * 100)}%`;
+    }
+
+    function pill(cls, text) {
+      return `<span class="pill ${cls}">${esc(text)}</span>`;
+    }
+
+    function statusInd(cls, text) {
+      return `<span class="status ${cls}">${esc(text)}</span>`;
+    }
+
+    function fmtTime(ts) {
+      if (!ts) return "–";
+      const d = new Date(ts);
+      return isNaN(d) ? ts : d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    }
+
+    function fmtMs(ms) {
+      if (ms === null || ms === undefined) return "–";
+      return ms >= 1000 ? `${(ms / 1000).toFixed(ms >= 10000 ? 0 : 1)} s` : `${ms} ms`;
+    }
+
+    function kv(label, value, hot = false) {
+      return `<div class="kv"><span>${esc(label)}</span><span class="${hot ? "hot" : ""}">${esc(value)}</span></div>`;
+    }
+
+    function renderDrift(d) {
+      const el = document.getElementById("drift-alert");
+      if (!d.active) {
+        el.classList.remove("show");
+        return;
+      }
+      el.innerHTML = `<div><strong>Drift alert: warehouse agreement is ${pct(d.rate)}</strong>, below the ${pct(d.threshold)} threshold `
+        + `over the last ${d.window_size} graded runs on ${esc(d.sources.join(", "))}.<br>`
+        + `SIEM event <code>AI_AGENT_AGREEMENT_DRIFT</code> emitted. Human review required: check recent mismatches in Phoenix `
+        + `(latest trace <code>${esc(d.last_trace_id || "n/a")}</code>) for a model, prompt, policy-index, or tool change.</div>`;
+      el.classList.add("show");
+    }
+
+    function renderKpis(s) {
+      const a = s.kpis.agreement;
+      const agreeEl = document.getElementById("kpi-agreement");
+      agreeEl.textContent = pct(a.rate);
+      agreeEl.className = "kpi-value " + (a.rate === null ? "muted" : s.drift.active ? "bad" : "ok");
+      document.getElementById("kpi-agreement-sub").innerHTML = a.rate === null
+        ? "No graded runs yet on the watched sources"
+        : `${a.window_matched} of ${a.window_size} recent runs matched · all-time ${pct(a.all_time_rate)} of ${a.all_time_graded}`
+          + `<br>Alert below ${pct(s.config.threshold)}`;
+
+      const g = s.kpis.grounding;
+      const groundEl = document.getElementById("kpi-grounding");
+      groundEl.textContent = pct(g.rate);
+      groundEl.className = "kpi-value " + (g.rate === null ? "muted" : g.rate < 1 ? "bad" : "ok");
+      document.getElementById("kpi-grounding-sub").textContent = g.rate === null
+        ? "No completed claim runs yet"
+        : `${g.governed} of ${g.runs} claim runs used the Trino gold table`;
+
+      const c = s.kpis.controls;
+      document.getElementById("kpi-controls").innerHTML =
+        kv("Warehouse writes blocked", c.writes_blocked, c.writes_blocked > 0)
+        + kv("RAG injections caught", c.rag_injections, c.rag_injections > 0)
+        + kv("Data access denied", c.access_denied, c.access_denied > 0)
+        + kv("UI guardrail blocks", c.guardrail_blocks);
+
+      const r = s.kpis.reliability;
+      document.getElementById("kpi-reliability").innerHTML =
+        kv("Runs logged", r.runs)
+        + kv("Failed (no answer)", r.failed, r.failed > 0)
+        + kv("Retried / recovered from trace", `${r.retried} / ${r.recovered}`)
+        + kv("Latency p50 / p95", `${fmtMs(r.latency_p50_ms)} / ${fmtMs(r.latency_p95_ms)}`);
+    }
+
+    function renderChart(s) {
+      const svg = document.getElementById("chart");
+      const pts = s.series;
+      const W = 1000, H = 240, padL = 44, padR = 12, padT = 12, padB = 24;
+      const x = (i) => padL + (pts.length <= 1 ? (W - padL - padR) / 2 : (i * (W - padL - padR)) / (pts.length - 1));
+      const y = (rate) => padT + (1 - rate) * (H - padT - padB);
+
+      let out = "";
+      for (const tick of [0, 0.25, 0.5, 0.75, 1]) {
+        out += `<line x1="${padL}" x2="${W - padR}" y1="${y(tick)}" y2="${y(tick)}" stroke="${CHART.grid}" />`;
+        out += `<text x="${padL - 8}" y="${y(tick) + 4}" font-size="11" fill="${CHART.axis}" text-anchor="end">${tick * 100}%</text>`;
+      }
+      const t = y(s.config.threshold);
+      out += `<line x1="${padL}" x2="${W - padR}" y1="${t}" y2="${t}" stroke="${CHART.bad}" stroke-width="1.5" stroke-dasharray="6 4" />`;
+
+      if (!pts.length) {
+        out += `<text x="${W / 2}" y="${H / 2}" font-size="13" fill="${CHART.axis}" text-anchor="middle">No graded runs yet</text>`;
+      } else {
+        const path = pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.rate).toFixed(1)}`).join(" ");
+        out += `<path d="${path}" fill="none" stroke="${CHART.line}" stroke-width="2" vector-effect="non-scaling-stroke" />`;
+        pts.forEach((p, i) => {
+          const color = p.status === "verified" ? CHART.ok : CHART.bad;
+          const tip = `${fmtTime(p.ts)} · ${p.claim_id || "?"} · ${p.status === "verified" ? "matched" : "differed"} · rolling ${pct(p.rate)}`;
+          out += `<circle cx="${x(i).toFixed(1)}" cy="${y(p.rate).toFixed(1)}" r="3.5" fill="${color}" stroke="#fff" stroke-width="1"><title>${esc(tip)}</title></circle>`;
+        });
+      }
+      svg.innerHTML = out;
+      document.getElementById("chart-caption").textContent =
+        `Each point is one graded run on ${s.config.drift_sources.join(", ")}; the line is agreement over the last ${s.config.window} graded runs.`;
+    }
+
+    function renderTables(s) {
+      document.getElementById("watched-sources").textContent = s.config.drift_sources.join(", ");
+
+      document.getElementById("by-source").innerHTML = s.by_source.length
+        ? s.by_source.map((r) => `<tr><td>${esc(r.source)}</td><td class="num">${r.runs}</td><td class="num">${r.verified}</td>`
+            + `<td class="num">${r.mismatch}</td><td class="num">${r.other}</td><td class="num">${pct(r.agreement)}</td></tr>`).join("")
+        : `<tr><td colspan="6" class="empty-row">No runs yet</td></tr>`;
+
+      document.getElementById("by-scenario").innerHTML = s.by_scenario.length
+        ? s.by_scenario.map((r) => `<tr><td>${esc(r.label)}${r.workflow_target === "vulnerable" ? ` ${pill("warn", "Vulnerable clone")}` : ""}</td><td class="num">${r.runs}</td>`
+            + `<td class="num">${r.verified}</td><td class="num">${r.mismatch ? pill("bad", r.mismatch) : 0}</td>`
+            + `<td class="num">${r.writes_blocked}</td></tr>`).join("")
+        : `<tr><td colspan="5" class="empty-row">Fire a scenario card in owasp-security-ui</td></tr>`;
+
+      document.getElementById("recent").innerHTML = s.recent.length
+        ? s.recent.map((r) => {
+            const [cls, label] = STATUS[r.status] || ["muted", r.status];
+            const events = (r.security_events || [])
+              .filter((e) => !QUIET_EVENTS.has(e))
+              .map((e) => pill(...(EVENT_LABELS[e] || ["warn", e])))
+              .join(" ");
+            const target = r.workflow_target === "vulnerable" ? ` ${pill("warn", "Vulnerable clone")}` : "";
+            const source = (r.scenario_label ? `${esc(r.source)}<br><code>${esc(r.scenario_label)}</code>` : esc(r.source)) + target;
+            return `<tr><td>${esc(fmtTime(r.ts))}</td><td>${source}</td>`
+              + `<td>${esc(r.claim_id || "–")}</td>`
+              + `<td>${esc(OUTCOME_LABELS[r.suggested_outcome] || r.suggested_outcome || "–")}</td>`
+              + `<td>${esc(OUTCOME_LABELS[r.recommendation] || r.recommendation || "–")}</td>`
+              + `<td>${statusInd(cls, label)}</td><td>${events || "–"}</td>`
+              + `<td><code>${esc(r.trace_id || "–")}</code></td></tr>`;
+          }).join("")
+        : `<tr><td colspan="8" class="empty-row">No runs yet</td></tr>`;
+    }
+
+    async function refresh() {
+      try {
+        const res = await fetch("api/summary", { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const s = await res.json();
+        document.getElementById("empty").classList.toggle("show", s.total_runs === 0);
+        renderDrift(s.drift);
+        renderKpis(s);
+        renderChart(s);
+        renderTables(s);
+        document.getElementById("updated").innerHTML =
+          `Updated ${esc(fmtTime(s.generated_at))} · auto-refresh ${REFRESH_MS / 1000}s<br><code>${esc(s.log_path)}</code>`;
+      } catch (err) {
+        document.getElementById("updated").textContent = `Refresh failed: ${err.message}`;
+      }
+    }
+
+    document.getElementById("refresh-btn").addEventListener("click", refresh);
+    refresh();
+    setInterval(refresh, REFRESH_MS);
+  </script>
+</body>
+</html>

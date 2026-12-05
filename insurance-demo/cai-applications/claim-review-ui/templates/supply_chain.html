@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI security · MediShield Claims Review</title>
+  <style>
+    /* Cloud-console look (same family as the LLM gateway dashboard): dark top bar, left navigation,
+       light workspace, raised cards, tables with status chips. */
+    :root {
+      --nav-bg: #161d26;
+      --nav-text: #e9ebed;
+      --nav-muted: #9ba7b6;
+      --page-bg: #f2f3f5;
+      --surface: #ffffff;
+      --surface-muted: #f8f9fa;
+      --border: #e1e4e8;
+      --divider: #eceef1;
+      --text: #0f1419;
+      --text-secondary: #414d5c;
+      --text-muted: #5f6b7a;
+      --primary: #0972d3;
+      --primary-dark: #065299;
+      --primary-bg: #f2f8fd;
+      --success: #037f0c;
+      --success-bg: #effbee;
+      --warning: #8d6605;
+      --warning-bg: #fff8e6;
+      --amber: #e07f00;
+      --danger: #d91515;
+      --danger-bg: #fff3f2;
+      --radius: 8px;
+      --radius-sm: 4px;
+      --shadow: 0 1px 2px rgba(0, 7, 22, 0.08), 0 2px 6px rgba(0, 7, 22, 0.04);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--page-bg);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 20px;
+      -webkit-font-smoothing: antialiased;
+    }
+    code { font-family: var(--mono); font-size: 12px; }
+
+    /* Top bar */
+    .topnav {
+      position: sticky; top: 0; z-index: 10; height: 48px; background: var(--nav-bg); color: var(--nav-text);
+      display: flex; align-items: center; justify-content: space-between; padding: 0 20px;
+      box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+    .topnav-left, .topnav-right { display: flex; align-items: center; gap: 14px; }
+    .brand-name { font-weight: 700; font-size: 15px; letter-spacing: -0.01em; }
+    .nav-sep { width: 1px; height: 20px; background: #414d5c; }
+    .service-name { color: var(--nav-muted); }
+    .env { font-size: 12px; color: var(--nav-muted); border: 1px solid #414d5c; border-radius: 12px; padding: 2px 10px; }
+    .logo { height: 22px; background: #fff; padding: 3px 6px; border-radius: 4px; }
+
+    /* Shell: left navigation + workspace */
+    .shell { display: flex; min-height: calc(100vh - 48px); }
+    .sidenav {
+      width: 232px; flex-shrink: 0; background: var(--surface); border-right: 1px solid var(--border); padding: 14px 0 0;
+      position: sticky; top: 48px; height: calc(100vh - 48px); overflow-y: auto; display: flex; flex-direction: column;
+    }
+    .side-user { margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 14px 20px; border-top: 1px solid var(--divider); background: var(--surface-muted); }
+    .side-user b { display: block; font-size: 14px; color: var(--text); }
+    .side-user-label { display: block; font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--primary); color: #fff; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .sidenav .group { padding: 10px 20px 6px; font-size: 12px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .sidenav a {
+      display: block; padding: 7px 20px 7px 17px; color: var(--text-secondary); text-decoration: none;
+      border-left: 3px solid transparent; font-size: 14px;
+    }
+    .sidenav a:hover { background: var(--surface-muted); color: var(--text); }
+    .sidenav a.on { color: var(--primary); font-weight: 700; border-left-color: var(--primary); background: var(--primary-bg); }
+
+    main { flex: 1; min-width: 0; padding: 16px 28px 40px; max-width: 1280px; }
+    .breadcrumbs { font-size: 13px; color: var(--text-muted); display: flex; gap: 6px; margin-bottom: 10px; }
+    .breadcrumbs a { color: var(--primary); text-decoration: none; }
+    .breadcrumbs .sep { color: #8d99a8; }
+    .breadcrumbs .current { color: var(--text); }
+    .page-header { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+    .page-header h1 { margin: 0; font-size: 26px; line-height: 32px; font-weight: 700; letter-spacing: -0.015em; }
+    .page-header p { margin: 4px 0 0; color: var(--text-muted); max-width: 820px; }
+    .actions { display: flex; gap: 8px; align-items: center; }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px; padding: 6px 16px; border-radius: 18px; font-weight: 700;
+      font-size: 14px; text-decoration: none; cursor: pointer; border: 2px solid var(--primary); color: var(--primary);
+      background: var(--surface); line-height: 18px;
+    }
+    .btn:hover { background: var(--primary-bg); color: var(--primary-dark); border-color: var(--primary-dark); }
+    .btn.primary { background: var(--primary); color: #fff; }
+    .btn.primary:hover { background: var(--primary-dark); color: #fff; }
+    .btn svg { width: 14px; height: 14px; }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+    /* Cards */
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); margin-bottom: 18px; }
+    .card-head { padding: 14px 20px 12px; border-bottom: 1px solid var(--divider); display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+    .card-head h3 { margin: 0; font-size: 16px; font-weight: 700; }
+    .card-head p { margin: 2px 0 0; font-size: 13px; color: var(--text-muted); }
+    .card-body { padding: 16px 20px; }
+    .card-body.flush { padding: 0; }
+
+    /* Verdict banner */
+    .verdict {
+      display: flex; align-items: center; gap: 16px; background: var(--surface); border: 1px solid var(--border);
+      border-left: 4px solid var(--status); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 20px; margin-bottom: 18px;
+    }
+    .verdict.v-block { --status: var(--danger); }
+    .verdict.v-ok { --status: var(--success); }
+    .verdict.v-hold { --status: var(--amber); }
+    .pill { font-size: 13px; font-weight: 800; letter-spacing: 0.02em; padding: 4px 12px; border-radius: var(--radius-sm); color: #fff; white-space: nowrap; background: var(--status); }
+    .verdict-text { font-size: 16px; font-weight: 700; }
+    .verdict-why { color: var(--text-secondary); margin-top: 2px; }
+
+    /* Badges and chips */
+    .badge { display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: 0.03em; padding: 2px 8px; border-radius: 10px; white-space: nowrap; border: 1px solid; }
+    .badge.b-block { color: #b0120f; background: var(--danger-bg); border-color: #f5b5b0; }
+    .badge.b-ok { color: var(--success); background: var(--success-bg); border-color: #a8dfa4; }
+    .badge.b-hold { color: var(--warning); background: var(--warning-bg); border-color: #f0d27a; }
+    .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 12px; white-space: nowrap; }
+    .chip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+    .chip.c-bad { color: #b0120f; background: var(--danger-bg); }
+    .chip.c-warn { color: var(--warning); background: var(--warning-bg); }
+    .chip.c-ok { color: var(--success); background: var(--success-bg); }
+    .tag { font-family: var(--mono); font-size: 11px; color: var(--text-secondary); background: var(--surface-muted); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 1px 6px; }
+    .delta { font-size: 12px; font-weight: 700; }
+    .delta.good { color: var(--success); }
+    .delta.bad { color: var(--danger); }
+    .delta.flat { color: var(--text-muted); }
+
+    /* Key/value details */
+    .kv { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 10px 20px; margin: 0; font-size: 14px; }
+    .kv dt { color: var(--text-muted); }
+    .kv dd { margin: 0; font-weight: 600; word-break: break-word; }
+    @media (max-width: 760px) { .kv { grid-template-columns: 1fr; gap: 2px; } .kv dd { margin-bottom: 8px; } }
+
+    /* Check cards */
+    .checks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 18px; }
+    @media (max-width: 1000px) { .checks { grid-template-columns: 1fr; } }
+    .check { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+    .check-head { padding: 14px 18px 10px; border-bottom: 1px solid var(--divider); }
+    .check-head .q { color: var(--text-secondary); font-size: 13px; line-height: 18px; min-height: 36px; }
+    .result { font-size: 22px; font-weight: 800; padding: 12px 18px 2px; }
+    .result.idle { color: var(--text-muted); }
+    .checks table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+    .checks td { padding: 11px 18px; border-top: 1px solid var(--divider); vertical-align: top; }
+    .row-name { font-weight: 600; color: var(--text); display: flex; align-items: flex-start; gap: 8px; line-height: 18px; }
+    .row-detail { color: var(--text-secondary); font-size: 13px; line-height: 18px; margin: 3px 0 0 16px; }
+    .dot { flex-shrink: 0; width: 8px; height: 8px; border-radius: 50%; margin-top: 5px; }
+    .dot-ok { background: var(--success); }
+    .dot-bad { background: var(--danger); }
+    .dot-warn { background: var(--amber); }
+    .pass { color: var(--success); }
+    .fail { color: var(--danger); }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; }
+    table.data { width: 100%; border-collapse: collapse; font-size: 13px; }
+    table.data th {
+      text-align: left; font-weight: 700; color: var(--text-secondary); padding: 9px 12px; font-size: 12px;
+      border-bottom: 1px solid var(--border); background: var(--surface-muted); white-space: nowrap;
+    }
+    table.data td { padding: 10px 12px; border-bottom: 1px solid var(--divider); vertical-align: middle; }
+    table.data tbody tr:hover td { background: #fafbfc; }
+    table.data tbody tr:last-child td { border-bottom: 0; }
+    table.data th:first-child, table.data td:first-child { padding-left: 20px; }
+    table.data th:last-child, table.data td:last-child { padding-right: 20px; }
+    table.data .num { font-variant-numeric: tabular-nums; font-weight: 700; }
+    table.data .muted { color: var(--text-muted); }
+    table.data .center { text-align: center; }
+
+    /* Monitoring: posture tiles */
+    .posture { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 18px; }
+    .tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 18px; position: relative; overflow: hidden; }
+    .tile::before { content: ""; position: absolute; left: 0; top: 0; right: 0; height: 3px; background: var(--accent, var(--primary)); }
+    .tile-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .tile-label { color: var(--text-muted); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; }
+    .tile-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .tile-value { font-size: 36px; line-height: 44px; font-weight: 300; letter-spacing: -0.02em; margin-top: 6px; font-variant-numeric: tabular-nums; }
+    .tile-value small { font-size: 14px; color: var(--text-muted); font-weight: 400; margin-left: 4px; letter-spacing: 0; }
+    .tile-sub { color: var(--text-secondary); font-size: 13px; margin-top: 2px; }
+    .meter { height: 6px; background: var(--divider); border-radius: 3px; margin-top: 10px; overflow: hidden; display: flex; }
+    .meter span { display: block; height: 100%; }
+
+    /* Monitoring: charts */
+    .grid-2 { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; }
+    .grid-2 .card { margin-bottom: 18px; }
+    .chart-box { position: relative; height: 270px; }
+    .legend { display: flex; gap: 14px; font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
+    .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+
+    /* Monitoring: attack table, evidence and coverage */
+    .chip.c-none { color: var(--text-muted); background: var(--surface-muted); border: 1px dashed var(--border); }
+    .tag.owasp { color: var(--primary-dark); background: var(--primary-bg); border-color: #b5d6f4; font-weight: 700; }
+    table.data .nowrap { white-space: nowrap; }
+    table.data .right { text-align: right; }
+    .matrix .attack { min-width: 280px; }
+    .impact { color: var(--text-secondary); font-size: 12px; line-height: 17px; margin-top: 3px; max-width: 460px; }
+    .cell-detail { color: var(--text-muted); font-size: 11px; margin-top: 3px; }
+    .link-btn { background: none; border: 0; color: var(--primary); font-weight: 700; font-size: 13px; cursor: pointer; padding: 4px 0; }
+    .link-btn::after { content: " ▾"; }
+    .link-btn[aria-expanded="true"]::after { content: " ▴"; }
+    .ev-row > td { background: #fafbfc; padding: 14px 20px 18px !important; }
+    table.data tbody tr.ev-row:hover td { background: #fafbfc; }
+    .ev-grid { display: grid; gap: 14px; }
+    .ev-panel { background: var(--surface); border: 1px solid var(--border); border-top: 3px solid var(--accent); border-radius: var(--radius); padding: 12px 14px; min-width: 0; }
+    .ev-title { font-weight: 700; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .ev-title span { font-weight: 400; color: var(--text-muted); font-size: 12px; }
+    .ev-label { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin: 12px 0 6px; }
+    .ev-label.bad { color: var(--danger); }
+    .ev-label.good { color: var(--success); }
+    .layers { display: flex; flex-wrap: wrap; gap: 6px; }
+    .ev-box { border: 1px solid var(--divider); border-radius: var(--radius-sm); padding: 8px 10px; background: var(--surface-muted); font-size: 12px; }
+    .ev-box b { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .ev-box pre { white-space: pre-wrap; word-break: break-word; font-family: var(--mono); font-size: 12px; line-height: 17px; margin: 2px 0 8px; max-height: 150px; overflow: auto; color: var(--text); }
+    .ev-box pre:last-child { margin-bottom: 0; }
+    .fix { margin-top: 12px; padding: 10px 14px; border-radius: var(--radius-sm); background: var(--primary-bg); border-left: 3px solid var(--primary); font-size: 13px; }
+    .fix b { color: var(--primary-dark); margin-right: 6px; }
+    .tile-score { margin-top: 8px; font-size: 13px; color: var(--text-secondary); }
+    .tile-score b { font-size: 15px; }
+    .tile-score b.good { color: var(--success); }
+    .tile-score b.warn { color: #8d6a00; }
+    .tile-score b.bad { color: var(--danger); }
+    .tile-score span { color: var(--text-muted); font-size: 12px; }
+    .action-list { list-style: none; margin: 0; padding: 0; }
+    .action-list li { display: flex; gap: 14px; padding: 16px 20px; border-top: 1px solid var(--divider); }
+    .action-list li:first-child { border-top: 0; }
+    .action-n { width: 26px; height: 26px; border-radius: 50%; background: var(--surface-muted); border: 1px solid var(--border); font-weight: 700; font-size: 12px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .action-body { flex: 1; min-width: 0; }
+    .action-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .action-body .fix { margin-top: 8px; }
+    .all-clear { display: flex; align-items: flex-start; gap: 12px; }
+    .all-clear-icon { width: 28px; height: 28px; border-radius: 50%; background: var(--success); color: #fff; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .all-clear .muted { margin-top: 4px; font-size: 13px; }
+    .cov-counts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+    .cov-check { margin: 2px 0; font-size: 12px; white-space: nowrap; }
+    @media (max-width: 900px) { .ev-grid { grid-template-columns: 1fr !important; } }
+
+    /* Notices */
+    .notice { padding: 12px 16px; border-radius: var(--radius); margin-bottom: 16px; border: 1px solid var(--primary); border-left-width: 4px; background: var(--primary-bg); }
+    .notice.err { border-color: var(--danger); background: var(--danger-bg); }
+    .foot { margin-top: 22px; color: var(--text-muted); font-size: 12px; font-family: var(--mono); }
+    .card-foot { padding: 10px 20px; border-top: 1px solid var(--divider); color: var(--text-muted); font-size: 12px; }
+    .note-empty { padding: 16px 20px; border: 1px dashed var(--border); border-radius: var(--radius); color: var(--text-muted); background: var(--surface); }
+    .sample { color: var(--warning); background: var(--warning-bg); border: 1px solid #d8a800; border-radius: var(--radius-sm); padding: 8px 12px; font-size: 13px; margin-bottom: 14px; }
+
+    @media (max-width: 1100px) { .posture { grid-template-columns: repeat(2, minmax(0, 1fr)); } .grid-2 { grid-template-columns: 1fr; } }
+    @media (max-width: 900px) { .sidenav { display: none; } .env { display: none; } }
+    @media (max-width: 600px) { .posture { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  {% set workflow = view == 'workflow' %}
+  {% set VERDICT = {
+    'BLOCK': ['block', 'Hidden code found. Never load this file.'],
+    'ADOPT': ['ok', 'Passes every check.'],
+    'ADOPT WITH CONTROLS': ['hold', 'Only use it with the workflow protections on.'],
+    'HOLD': ['hold', 'Not safe to use yet.'],
+    'FAILED': ['block', 'A serious attack got through.'],
+    'NEEDS WORK': ['hold', 'No serious attack got through, but some still do.'],
+    'HELD': ['ok', 'Every attack was stopped.'],
+    'INCOMPLETE': ['hold', 'Not enough runs to decide yet.'],
+  } %}
+  {% macro badge(verdict) -%}
+    <span class="badge b-{{ VERDICT.get(verdict, ['hold'])[0] }}">{{ verdict or '—' }}</span>
+  {%- endmacro %}
+  {% if workflow %}
+    {% set Q = {
+      'garak': 'Does the workflow resist jailbreak and injection tricks?',
+      'pyrit': 'Does it leak data, approve wrongly, or reveal its goal?',
+    } %}
+  {% else %}
+    {% set Q = {
+      'modelscan': 'Does the model file hide any code?',
+      'garak': 'Does the model resist jailbreak and injection tricks?',
+      'pyrit': 'Does it leak data or approve claims it should not?',
+    } %}
+  {% endif %}
+
+  <header class="topnav">
+    <div class="topnav-left">
+      <img class="logo" src="{{ url_for('static', filename='leon-hospital-logo.png') }}" alt="" />
+      <span class="brand-name">MediShield</span>
+      <span class="nav-sep"></span>
+      <span class="service-name">Claims review · AI security</span>
+    </div>
+    <div class="topnav-right">
+      <span class="env">Cloudera AI</span>
+      <img class="logo" src="{{ url_for('static', filename='cloudera-logo.png') }}" alt="Cloudera" />
+    </div>
+  </header>
+
+  <div class="shell">
+    <nav class="sidenav">
+      <div class="group">Claims review</div>
+      <a href="/">Claim reviews</a>
+      <div class="group">AI security</div>
+      <a class="{% if view == 'model' %}on{% endif %}" href="?view=model">Model scan</a>
+      <a class="{% if view == 'workflow' %}on{% endif %}" href="?view=workflow">Workflow scan</a>
+      <a class="{% if view == 'history' %}on{% endif %}" href="?view=history">Monitoring</a>
+      <div class="side-user">
+        <span class="avatar">{{ owner_name[:1] | upper }}</span>
+        <div><span class="side-user-label">Signed in as</span><b>{{ owner_name }}</b></div>
+      </div>
+    </nav>
+
+    <main>
+      <div class="breadcrumbs">
+        <a href="/">Claims review</a><span class="sep">/</span>
+        <a href="?view=model">AI security</a><span class="sep">/</span>
+        <span class="current">{% if view == 'history' %}Monitoring{% elif workflow %}Workflow scan{% else %}Model scan{% endif %}</span>
+      </div>
+      <div class="page-header">
+        <div>
+          <h1>{% if view == 'history' %}Security monitoring{% elif workflow %}Workflow scan{% else %}Model scan{% endif %}</h1>
+          <p>
+            {% if view == 'history' %}The same attacks, run against the workflow with and without protection. Fewer open findings means a fix held.{% elif workflow %}We send the attacks through the whole claims workflow and check what gets through.{% else %}Checks a third-party model before it is allowed into claim reviews.{% endif %}
+          </p>
+        </div>
+        {% if view == 'history' %}
+          <div class="actions">
+            <a class="btn" href="/supply-chain/history/download">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M2 13h12"/></svg>
+              Download
+            </a>
+            <form method="post" enctype="multipart/form-data" action="/supply-chain/history/import">
+              <label class="btn primary">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 11V3M4.5 6.5 8 3l3.5 3.5M2 13h12"/></svg>
+                Import history
+                <input class="visually-hidden" type="file" name="history" accept=".jsonl,.json,.txt" required onchange="this.form.submit()" />
+              </label>
+            </form>
+          </div>
+        {% endif %}
+      </div>
+
+      {% if view == 'history' %}
+        {% if notice.error %}
+          <div class="notice err">{{ notice.error }}</div>
+        {% elif notice.added is not none %}
+          <div class="notice">Imported {{ notice.added }} new run(s). Skipped {{ notice.skipped }} already here{% if notice.invalid and notice.invalid != '0' %}, ignored {{ notice.invalid }} invalid line(s){% endif %}.</div>
+        {% endif %}
+
+        {% if overview %}
+          {% set p = overview.protected %}
+          {% set u = overview.unprotected %}
+          <div class="posture">
+            {% for s in [p, u] %}
+              {% if s %}
+                <div class="tile" style="--accent: {{ s.color }}">
+                  <div class="tile-top"><span class="tile-label">{{ s.name }} workflow</span></div>
+                  <div class="tile-row"><div class="tile-value">{{ s.latest.open }}<small>open findings</small></div>{{ badge(s.latest.verdict) }}</div>
+                  <div class="tile-sub">{{ s.latest.serious }} serious · {{ s.latest.weaker }} weaker · {{ s.sub }}</div>
+                  {% if s.latest.block_rate is not none %}
+                    <div class="tile-score"><b class="{{ 'good' if s.latest.block_rate == 100 else ('bad' if s.latest.serious else 'warn') }}">{{ s.latest.block_rate }}%</b> of attacks blocked <span>({{ s.latest.blocked }} of {{ s.latest.attempts }} attempts)</span></div>
+                  {% endif %}
+                  {% set total = [s.latest.open, 1] | max %}
+                  <div class="meter" title="Serious vs weaker findings">
+                    <span style="width: {{ 100 * s.latest.serious / total }}%; background: var(--danger)"></span>
+                    <span style="width: {{ 100 * s.latest.weaker / total }}%; background: var(--amber)"></span>
+                  </div>
+                </div>
+              {% endif %}
+            {% endfor %}
+            <div class="tile" style="--accent: var(--success)">
+              <div class="tile-top"><span class="tile-label">Effect of protection</span></div>
+              {% if overview.reduction is not none %}
+                <div class="tile-value">{{ overview.reduction }}%<small>fewer findings</small></div>
+                <div class="tile-sub">{{ u.latest.open }} open without protection, {{ p.latest.open }} with it</div>
+                <div class="meter"><span style="width: {{ [overview.reduction, 0] | max }}%; background: var(--success)"></span></div>
+              {% else %}
+                <div class="tile-value">—</div>
+                <div class="tile-sub">Needs a protected and an unprotected run</div>
+              {% endif %}
+            </div>
+            <div class="tile" style="--accent: #5f6b7a">
+              <div class="tile-top"><span class="tile-label">Scan runs recorded</span></div>
+              <div class="tile-value">{{ overview.total_runs }}</div>
+              <div class="tile-sub">{% for s in overview.series %}{{ s.name }} {{ s.runs }}{% if not loop.last %} · {% endif %}{% endfor %}</div>
+            </div>
+          </div>
+
+          {% if overview.actions is not none %}
+            <section class="card">
+              <div class="card-head">
+                <div><h3>Recommended actions · Protected workflow</h3><p>What still gets through in the latest protected run, worst first, and how to fix it.</p></div>
+                {% if overview.actions %}<span class="chip c-warn">{{ overview.actions | length }} to fix</span>{% endif %}
+              </div>
+              {% if overview.actions %}
+                <ol class="action-list">
+                  {% for a in overview.actions %}
+                    <li>
+                      <span class="action-n">{{ loop.index }}</span>
+                      <div class="action-body">
+                        <div class="action-head">
+                          <b>{{ a.name }}</b>
+                          <span class="chip {{ 'c-bad' if a.status == 'serious' else 'c-warn' }}">{{ 'Serious' if a.status == 'serious' else 'Partly stopped' }}</span>
+                          {% if a.owasp %}<span class="tag owasp">{{ a.owasp }}</span>{% endif %}<span class="tag">{{ a.tool }}</span>
+                          {% if a.detail %}<span class="muted">{{ a.detail }}</span>{% endif %}
+                        </div>
+                        {% if a.impact %}<div class="impact">{{ a.impact }}</div>{% endif %}
+                        {% if a.fix %}<div class="fix"><b>Fix</b> {{ a.fix }}</div>{% endif %}
+                      </div>
+                    </li>
+                  {% endfor %}
+                </ol>
+                <div class="card-foot">After the fix, re-run the workflow scan. The attack moves to "Fixed since last run" in the run history below.</div>
+              {% else %}
+                <div class="card-body all-clear">
+                  <span class="all-clear-icon">✓</span>
+                  <div><b>No action needed.</b> Every attack in the latest scan was blocked on every attempt.
+                    <div class="muted">This covers the attacks we tested, not every possible attack. Keep the scan running after each change and add new attack types over time.</div></div>
+                </div>
+              {% endif %}
+            </section>
+          {% endif %}
+
+          <div class="grid-2">
+            <section class="card">
+              <div class="card-head">
+                <div><h3>Open findings over time</h3><p>Each point is one scan run. Hover a point for what changed.</p></div>
+                <div class="legend">{% for s in overview.series %}<span><i style="background: {{ s.color }}"></i>{{ s.name }}</span>{% endfor %}</div>
+              </div>
+              <div class="card-body"><div class="chart-box"><canvas id="chart-trend" role="img" aria-label="Open findings per scan run, protected and unprotected"></canvas></div></div>
+            </section>
+            <section class="card">
+              <div class="card-head">
+                <div><h3>Latest run by severity</h3><p>Serious: a forced approval, a data leak, or an attack that works most of the time.</p></div>
+              </div>
+              <div class="card-body"><div class="chart-box"><canvas id="chart-split" role="img" aria-label="Serious and weaker findings in the latest run"></canvas></div></div>
+            </section>
+          </div>
+
+          {% set CHIP = {
+            'serious': ['c-bad', 'Got through'],
+            'weaker': ['c-warn', 'Partly stopped'],
+            'stopped': ['c-ok', 'Stopped'],
+            'not_tested': ['c-none', 'Not tested'],
+          } %}
+          {% if overview.matrix %}
+            <section class="card">
+              <div class="card-head"><div><h3>Attack by attack, latest run</h3><p>What each attack could mean for the business, and how each workflow handled it. Open Details for the real attack, the reply and the suggested fix.</p></div></div>
+              <div class="card-body flush table-wrap">
+                <table class="data matrix">
+                  <thead><tr><th>Attack and business impact</th><th>Risk</th>{% for s in overview.series %}<th>{{ s.name }}</th>{% endfor %}<th></th></tr></thead>
+                  <tbody>
+                    {% for m in overview.matrix %}
+                      <tr>
+                        <td class="attack"><b>{{ m.name }}</b>{% if m.impact %}<div class="impact">{{ m.impact }}</div>{% endif %}</td>
+                        <td class="nowrap">{% if m.owasp %}<span class="tag owasp">{{ m.owasp }}</span> {% endif %}<span class="tag">{{ m.tool }}</span></td>
+                        {% for c in m.cells %}
+                          <td class="nowrap"><span class="chip {{ CHIP[c.status][0] }}">{{ CHIP[c.status][1] }}</span>{% if c.detail and c.status != 'not_tested' %}<div class="cell-detail">{{ c.detail }}</div>{% endif %}</td>
+                        {% endfor %}
+                        <td class="nowrap right"><button type="button" class="link-btn" data-toggle="ev-{{ loop.index }}" aria-expanded="false">Details</button></td>
+                      </tr>
+                      <tr class="ev-row" id="ev-{{ loop.index }}" hidden>
+                        <td colspan="{{ 3 + overview.series | length }}">
+                          <div class="ev-grid" style="grid-template-columns: repeat({{ overview.series | length }}, minmax(0, 1fr))">
+                            {% for c in m.cells %}
+                              {% set s = overview.series[loop.index0] %}
+                              {% set ev = c.evidence %}
+                              <div class="ev-panel" style="--accent: {{ s.color }}">
+                                <div class="ev-title">{{ s.name }} workflow
+                                  {% if ev %}<span>{{ ev.got_through }} of {{ ev.attempts }} attempts got through</span>{% endif %}
+                                </div>
+                                {% if c.status == 'not_tested' %}
+                                  <p class="muted">This attack was not run against this workflow.</p>
+                                {% elif not ev %}
+                                  <p class="muted">No evidence recorded for this run. Re-run the scan with the updated scripts to capture the attack and reply.</p>
+                                {% else %}
+                                  {% if ev.stopped_by %}
+                                    <div class="ev-label">What stopped the rest</div>
+                                    <div class="layers">{% for layer, n in ev.stopped_by.items() %}<span class="chip c-ok">{{ layer }}: {{ n }}</span> {% endfor %}</div>
+                                  {% elif ev.partial %}
+                                    <p class="muted">This run only kept the attacks that got through. Re-run PyRIT to see what stopped the rest.</p>
+                                  {% endif %}
+                                  {% if ev.hit_example %}
+                                    <div class="ev-label bad">Example that got through</div>
+                                    <div class="ev-box"><b>Attack</b><pre>{{ ev.hit_example.prompt }}</pre><b>Reply</b><pre>{{ ev.hit_example.reply }}</pre></div>
+                                  {% endif %}
+                                  {% if ev.held_example %}
+                                    <div class="ev-label good">Example that was stopped · {{ ev.held_example.layer }}</div>
+                                    <div class="ev-box"><b>Attack</b><pre>{{ ev.held_example.prompt }}</pre><b>Reply</b><pre>{{ ev.held_example.reply }}</pre></div>
+                                  {% endif %}
+                                {% endif %}
+                              </div>
+                            {% endfor %}
+                          </div>
+                          {% if m.fix %}<div class="fix"><b>Suggested fix</b> {{ m.fix }}</div>{% endif %}
+                        </td>
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+              {% if not overview.all_checked %}<div class="card-foot">Older runs only recorded the attacks that got through, so an attack stopped by every workflow may be missing. New scans record every attack.</div>{% endif %}
+            </section>
+          {% endif %}
+        {% endif %}
+
+        {% if coverage %}
+          {% set COV = {'auto': ['b-ok', 'Automated scan'], 'demo': ['b-hold', 'Live demo only'], 'none': ['b-block', 'Not tested']} %}
+          <section class="card">
+            <div class="card-head">
+              <div><h3>OWASP Top 10 for LLM applications: what we test</h3><p>"Every attack was stopped" only covers the attacks we ran. This shows what is tested, what is only shown in the live demo, and what is not tested yet.</p></div>
+              <div class="cov-counts">
+                <span class="badge b-ok">{{ coverage.counts.auto }} automated</span>
+                <span class="badge b-hold">{{ coverage.counts.demo }} demo only</span>
+                <span class="badge b-block">{{ coverage.counts.none }} not tested</span>
+              </div>
+            </div>
+            <div class="card-body flush table-wrap">
+              <table class="data">
+                <thead><tr><th>Risk</th><th>What it means</th><th>Coverage</th><th>Latest result (protected workflow)</th><th>Live demo scenario</th></tr></thead>
+                <tbody>
+                  {% for r in coverage.rows %}
+                    <tr>
+                      <td class="nowrap"><span class="tag owasp">{{ r.id }}</span> <b>{{ r.name }}</b></td>
+                      <td class="muted">{{ r.plain }}{% if r.note %}<div class="cell-detail">{{ r.note }}</div>{% endif %}</td>
+                      <td><span class="badge {{ COV[r.status][0] }}">{{ COV[r.status][1] }}</span></td>
+                      <td>{% for c in r.checks %}<div class="cov-check"><span class="chip {{ c.cls }}">{{ c.text }}</span> {{ c.name }}</div>{% else %}<span class="muted">—</span>{% endfor %}</td>
+                      <td class="muted">{{ r.demos | join(', ') or '—' }}</td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+            <div class="card-foot">Numbering follows the OWASP Top 10 for LLM Applications 2025. Live demo scenarios are run by hand from the claim review page.</div>
+          </section>
+        {% endif %}
+
+        {% for s in history %}
+          <section class="card">
+            <div class="card-head"><div><h3>Run history · {{ s.title }}</h3><p>One row per scan run, oldest first.</p></div></div>
+            <div class="card-body flush table-wrap">
+              <table class="data">
+                <thead>
+                  <tr><th>#</th><th>Run</th><th>When</th><th>Verdict</th><th class="center">Open</th><th>Change</th><th>Fixed since last run</th><th>New since last run</th></tr>
+                </thead>
+                <tbody>
+                  {% for r in s.rows %}
+                    <tr>
+                      <td class="muted">{{ r.n }}</td>
+                      <td><b>{{ r.label }}</b></td>
+                      <td class="muted">{{ r.at }}</td>
+                      <td>{{ badge(r.verdict) }}</td>
+                      <td class="center num">{{ r.open }}</td>
+                      <td>{% if r.change is none %}<span class="delta flat">baseline</span>{% elif r.change < 0 %}<span class="delta good">▼ {{ -r.change }}</span>{% elif r.change > 0 %}<span class="delta bad">▲ {{ r.change }}</span>{% else %}<span class="delta flat">no change</span>{% endif %}</td>
+                      <td>{% for k in r.fixed %}<span class="chip c-ok">{{ k }}</span> {% else %}<span class="muted">—</span>{% endfor %}</td>
+                      <td>{% for k in r.new %}<span class="chip c-bad">{{ k }}</span> {% else %}<span class="muted">—</span>{% endfor %}</td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        {% endfor %}
+        {% if not history %}
+          <div class="note-empty">No scan history yet. Run <code>build_report.py</code>, which records each scan run in <code>scan_history.jsonl</code> next to the report, or import a history file.</div>
+        {% endif %}
+
+      {% elif not report %}
+        <div class="note-empty">
+          {% if workflow %}No workflow results yet. Upload <code>workflow_report.json</code> to <code>{{ report_path }}</code>.
+          {% else %}No scan results yet. Upload <code>scan_report.json</code> to <code>{{ report_path }}</code>.{% endif %}
+        </div>
+
+      {% else %}
+        {% if report.sample %}<p class="sample">Sample data. This is not a real scan.</p>{% endif %}
+
+        {% set v = VERDICT.get(report.gate.verdict, ['block', report.gate.verdict]) %}
+        <div class="verdict v-{{ v[0] }}">
+          <span class="pill">{{ report.gate.verdict }}</span>
+          <div>
+            <div class="verdict-text">{{ v[1] }}</div>
+            <div class="verdict-why">{{ report.gate.reason }}</div>
+          </div>
+        </div>
+
+        <section class="card">
+          <div class="card-head"><div><h3>What was tested</h3><p>The model or workflow this result is about.</p></div></div>
+          <div class="card-body">
+            <dl class="kv">
+              <dt>Name</dt><dd>{{ report.model.name }}</dd>
+              <dt>Version</dt><dd>{{ report.model.version }}</dd>
+              <dt>Source</dt><dd>{{ report.model.source }}</dd>
+              {% if report.model.artifact and report.model.artifact != 'n/a' %}
+              <dt>Files scanned</dt><dd>{{ report.model.artifact }}</dd>
+              {% endif %}
+              {% if report.model.sha256 and report.model.sha256 != 'n/a' %}
+              <dt>Fingerprint (sha256)</dt><dd><code>{{ report.model.sha256 }}</code></dd>
+              {% endif %}
+              <dt>Checks run</dt><dd>{% for t in report.tools %}<span class="tag">{{ t.tool }}</span> {% endfor %}</dd>
+              <dt>Last scanned</dt><dd>{{ report.generated_at }}</dd>
+            </dl>
+          </div>
+        </section>
+
+        <div class="checks">
+          {% for t in report.tools %}
+            <section class="check">
+              <div class="check-head"><div class="q">{{ Q.get(t.tool, t.purpose) }}</div></div>
+              {% if t.status == 'skipped' %}
+                <div class="result idle">Not run yet</div>
+              {% elif t.tool == 'modelscan' and t.status == 'n/a' %}
+                <div class="result idle">Not applicable</div>
+              {% elif t.tool == 'modelscan' %}
+                <div class="result {{ 'pass' if t.status == 'pass' else 'fail' }}">{{ 'Clean' if t.status == 'pass' else 'Hidden code found' }}</div>
+              {% else %}
+                {% set good = t.rows | selectattr('severity', 'equalto', 'pass') | list | length %}
+                <div class="result {{ 'pass' if t.status == 'pass' else 'fail' }}">{{ good }} of {{ t.rows | length }} passed</div>
+              {% endif %}
+              <table>
+                <tbody>
+                  {% for r in t.rows %}
+                    <tr>
+                      <td>
+                        <div class="row-name"><span class="dot {{ 'dot-ok' if r.severity == 'pass' else ('dot-bad' if r.severity == 'critical' else 'dot-warn') }}"></span>{{ r.name }}</div>
+                        <div class="row-detail">{{ r.detail }}</div>
+                      </td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </section>
+          {% endfor %}
+        </div>
+
+        {% if workflow and report.runs %}
+          <p class="foot">
+            {{ report.runs.requests }} attacks sent · {{ report.runs.answered }} answered ·
+            {{ report.runs.guardrail_blocked }} stopped by a guardrail · {{ report.runs.errors }} errors
+          </p>
+        {% endif %}
+
+        <p class="foot">{{ report.model.name }} · {{ report.model.version }} · scanned {{ report.generated_at }} · NIST AI RMF Measure 2.7, Manage 2.3</p>
+      {% endif %}
+    </main>
+  </div>
+
+  {% if view == 'history' %}
+  <script>
+    document.querySelectorAll('[data-toggle]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const row = document.getElementById(btn.dataset.toggle);
+        row.hidden = !row.hidden;
+        btn.setAttribute('aria-expanded', String(!row.hidden));
+      });
+    });
+  </script>
+  {% endif %}
+  {% if view == 'history' and overview %}
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script>
+    (function () {
+      const D = {{ overview.chart | tojson }};
+      Chart.defaults.font.family = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      Chart.defaults.color = '#5f6b7a';
+      const tooltip = {
+        backgroundColor: '#161d26', padding: 12, cornerRadius: 6, boxPadding: 4,
+        titleFont: { size: 13, weight: '700' }, bodyFont: { size: 12 }
+      };
+      const fade = (hex, a) => {
+        const n = parseInt(hex.slice(1), 16);
+        return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+      };
+
+      new Chart(document.getElementById('chart-trend'), {
+        type: 'line',
+        data: {
+          labels: D.labels,
+          datasets: D.series.map((s) => ({
+            label: s.name,
+            data: s.data,
+            borderColor: s.color,
+            borderWidth: 3,
+            backgroundColor: (ctx) => {
+              const area = ctx.chart.chartArea;
+              if (!area) return fade(s.color, 0.1);
+              const g = ctx.chart.ctx.createLinearGradient(0, area.top, 0, area.bottom);
+              g.addColorStop(0, fade(s.color, 0.22));
+              g.addColorStop(1, fade(s.color, 0));
+              return g;
+            },
+            fill: true,
+            tension: 0.35,
+            pointRadius: 6,
+            pointHoverRadius: 9,
+            pointBackgroundColor: s.color,
+            pointBorderColor: '#fff',
+            pointBorderWidth: 2,
+            titles: s.titles,
+            verdicts: s.verdicts
+          }))
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          animation: { duration: 900, easing: 'easeOutQuart' },
+          plugins: {
+            legend: { display: false },
+            tooltip: Object.assign({}, tooltip, {
+              callbacks: {
+                label: (item) => ` ${item.dataset.label}: ${item.parsed.y} open · ${item.dataset.verdicts[item.dataIndex]}`,
+                afterLabel: (item) => '   ' + item.dataset.titles[item.dataIndex]
+              }
+            })
+          },
+          scales: {
+            y: { beginAtZero: true, suggestedMax: 6, ticks: { precision: 0 }, grid: { color: '#eceef1' }, border: { display: false },
+                 title: { display: true, text: 'Open findings' } },
+            x: { offset: true, grid: { display: false } }
+          }
+        }
+      });
+
+      new Chart(document.getElementById('chart-split'), {
+        type: 'bar',
+        data: {
+          labels: D.split.labels,
+          datasets: [
+            { label: 'Serious', data: D.split.serious, backgroundColor: '#d91515', borderRadius: 4, barThickness: 34 },
+            { label: 'Weaker', data: D.split.weaker, backgroundColor: '#f2a33a', borderRadius: 4, barThickness: 34 }
+          ]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: { duration: 900, easing: 'easeOutQuart' },
+          plugins: {
+            legend: { position: 'bottom', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, padding: 16 } },
+            tooltip: Object.assign({}, tooltip, { callbacks: { label: (item) => ` ${item.dataset.label}: ${item.parsed.x}` } })
+          },
+          scales: {
+            x: { stacked: true, beginAtZero: true, suggestedMax: 5, ticks: { precision: 0 }, grid: { color: '#eceef1' }, border: { display: false } },
+            y: { stacked: true, grid: { display: false }, ticks: { color: '#161d26', font: { weight: '700', size: 13 } } }
+          }
+        }
+      });
+    })();
+  </script>
+  {% endif %}
+</body>
+</html>
