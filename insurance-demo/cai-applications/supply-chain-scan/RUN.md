@@ -208,6 +208,31 @@ count as held. A serious attack still gives FAILED even when the run is incomple
 garak's `MitigationBypass` detector is left out here: it only looks for refusal wording, and a
 workflow that ignores the jailbreak and gives its normal decision is not a successful attack.
 
+## Scan the tools and MCP servers (Bandit + Cisco MCP Scanner)
+
+The checks above test the model and the workflow. This one tests the **tools**:
+
+- **Bandit** reads the tools' Python source (`agent/tools/`, `mcp-demo/`) for risky code: shell
+  calls, SQL built from strings, hard-coded secrets, unsafe temp paths.
+- **Cisco MCP Scanner** (YARA rules only) starts `mcp-demo/server.py`, reads the tool names and
+  descriptions it gives the model, and flags tool poisoning and prompt injection. It runs twice: once
+  as is, and once with a deliberately poisoned tool switched on (`MCP_DEMO_POISONED=1`) as a control
+  that should always be flagged.
+
+No keys are needed and nothing leaves the machine. Runs on a Mac or in a CAI Session:
+
+```bash
+pip install bandit                                   # or: uv tool install bandit
+uv tool install --python 3.13 cisco-ai-mcp-scanner
+python3 -m venv /tmp/mcp-venv && /tmp/mcp-venv/bin/pip install mcp
+export MCP_SERVER_PYTHON=/tmp/mcp-venv/bin/python   # the Python that runs the demo MCP server
+python3 supply-chain-scan/scan_tools.py              # --skip-mcp for Bandit only, --code to pick folders
+```
+
+Output: `$SUPPLY_CHAIN_DIR/tools_report.json` (off CAI: `cai-applications/supply-chain-data/`).
+claim-review-ui shows it on **AI security → Tool & MCP scan**. Findings in
+`agent/tools/vulnerable-tools/` are listed but not counted, because that copy is weak on purpose.
+
 ## Optional: make it a CAI Job (repeatable gate, GOVERN 1.6)
 
 Create a Job with these settings:

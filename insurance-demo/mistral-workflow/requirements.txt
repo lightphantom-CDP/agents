@@ -1,0 +1,6 @@
+mistralai-agents>=1.2.0,<2
+pydantic>=2.13
+trino>=0.328.0
+qdrant-client>=1.9
+openai>=1.30
+requests>=2.31.0

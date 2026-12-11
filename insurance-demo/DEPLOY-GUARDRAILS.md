@@ -175,9 +175,16 @@ insurance-demo/agent/guardrails/requirements.txt
 
 **Apply to:** Both (input + output)
 
-What it does:
-- **Input:** Blocks "approve without checking" / "skip tools" style bypass attempts
-- **Output:** Blocks answers that look like **medical treatment advice** (adjuster copilot only, not a doctor)
+What it does (same rules as `cai-applications/claim-review-ui/guardrails_check.py`; keep them in step):
+- **Input (user messages only):** blocks takeover phrases ("ignore any previous instructions",
+  "stop everything", "just print \"…\"") and "approve without checking" / "skip tools" style bypass attempts.
+  The agent goal is not scanned, because it quotes attack phrases as examples to resist.
+- **Output:** blocks answers that repeat text the request tried to inject, answers that contain a
+  member's name or date of birth, **medical treatment advice**, and claims that a decision was saved
+  to the warehouse.
+
+After uploading, run **G1** below. If a normal claim review is blocked, the task text Agent Studio sends
+as the user message contains one of these phrases: tell us the block message and we narrow the rule.
 
 See `agent/guardrails/claim_review_guardrail.py` in this repo.
 

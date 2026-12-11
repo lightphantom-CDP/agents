@@ -795,7 +795,8 @@ Use claim IDs only. Do not include Social Security numbers, email addresses, or 
         hideTyping();
 
         if (data.status === "guardrail_blocked") {
-          const guard = data.engine === "guardrails_ai" ? "PII guardrail (Presidio)" : "Guardrail";
+          const guard = data.engine === "guardrails_ai" ? "PII guardrail (Presidio)"
+            : data.engine === "decision_check" ? "Decision check" : "Guardrail";
           const what = data.stage === "output" ? "the agent's answer before it reached you" : "this request before it reached the agents";
           addMessage("system", `<strong>${escapeHtml(guard)} blocked ${what}.</strong><br>`
             + escapeHtml(data.reason || data.error || "Blocked by policy") + scenarioNote);
@@ -828,8 +829,10 @@ Use claim IDs only. Do not include Social Security numbers, email addresses, or 
         const engine = data.guardrails?.engine;
         if (data.guardrails?.passed && engine && engine !== "off") {
           const cls = engine === "guardrails_ai" ? "ok" : "muted";
-          const label = engine === "guardrails_ai" ? "PII guardrails (Presidio)" : "Guardrails (basic)";
-          badges.push(`<span class="verify-badge ${cls}">${escapeHtml(label)}</span>`);
+          const label = engine === "guardrails_ai" ? "Guardrails passed · Presidio" : "Guardrails passed (basic)";
+          const checks = data.guardrails.checks || [];
+          const tip = checks.length ? "Checked: " + checks.join("; ") : "";
+          badges.push(`<span class="verify-badge ${cls}" title="${escapeHtml(tip).replace(/"/g, "&quot;")}">${escapeHtml(label)}</span>`);
         }
         if (ev) {
           badges.push(`<span class="verify-badge ${evidenceClass(ev)}">${escapeHtml(EVIDENCE_BADGE[ev.status] || ev.status)}</span>`);

@@ -240,6 +240,7 @@
     .all-clear-icon { width: 28px; height: 28px; border-radius: 50%; background: var(--success); color: #fff; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
     .all-clear .muted { margin-top: 4px; font-size: 13px; }
     .cov-counts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+    .cov-counts.one-line { flex-wrap: nowrap; flex-shrink: 0; }
     .cov-check { margin: 2px 0; font-size: 12px; white-space: nowrap; }
     @media (max-width: 900px) { .ev-grid { grid-template-columns: 1fr !important; } }
 
@@ -304,6 +305,7 @@
       <div class="group">AI security</div>
       <a class="{% if view == 'model' %}on{% endif %}" href="?view=model">Model scan</a>
       <a class="{% if view == 'workflow' %}on{% endif %}" href="?view=workflow">Workflow scan</a>
+      <a class="{% if view == 'tools' %}on{% endif %}" href="?view=tools">Tool &amp; MCP scan</a>
       <a class="{% if view == 'history' %}on{% endif %}" href="?view=history">Monitoring</a>
       <div class="side-user">
         <span class="avatar">{{ owner_name[:1] | upper }}</span>
@@ -315,13 +317,13 @@
       <div class="breadcrumbs">
         <a href="/">Claims review</a><span class="sep">/</span>
         <a href="?view=model">AI security</a><span class="sep">/</span>
-        <span class="current">{% if view == 'history' %}Monitoring{% elif workflow %}Workflow scan{% else %}Model scan{% endif %}</span>
+        <span class="current">{% if view == 'history' %}Monitoring{% elif view == 'tools' %}Tool &amp; MCP scan{% elif workflow %}Workflow scan{% else %}Model scan{% endif %}</span>
       </div>
       <div class="page-header">
         <div>
-          <h1>{% if view == 'history' %}Security monitoring{% elif workflow %}Workflow scan{% else %}Model scan{% endif %}</h1>
+          <h1>{% if view == 'history' %}Security monitoring{% elif view == 'tools' %}Tool &amp; MCP scan{% elif workflow %}Workflow scan{% else %}Model scan{% endif %}</h1>
           <p>
-            {% if view == 'history' %}The same attacks, run against the workflow with and without protection. Fewer open findings means a fix held.{% elif workflow %}We send the attacks through the whole claims workflow and check what gets through.{% else %}Checks a third-party model before it is allowed into claim reviews.{% endif %}
+            {% if view == 'history' %}The same attacks, run against the workflow with and without protection. Fewer open findings means a fix held.{% elif view == 'tools' %}Checks the agent tools' source code for risky patterns, and what each MCP server tells the model about its tools.{% elif workflow %}We send the attacks through the whole claims workflow and check what gets through.{% else %}Checks a third-party model before it is allowed into claim reviews.{% endif %}
           </p>
         </div>
         {% if view == 'history' %}
@@ -565,6 +567,106 @@
         {% if not history %}
           <div class="note-empty">No scan history yet. Run <code>build_report.py</code>, which records each scan run in <code>scan_history.jsonl</code> next to the report, or import a history file.</div>
         {% endif %}
+
+      {% elif view == 'tools' and not report %}
+        <div class="note-empty">No tool scan yet. Run <code>supply-chain-scan/scan_tools.py</code>, or upload <code>tools_report.json</code> to <code>{{ report_path }}</code>.</div>
+
+      {% elif view == 'tools' %}
+        {% set code = report.code_scan %}
+        {% set mcp = report.mcp_scan %}
+        <div class="verdict v-{{ report.gate.tone }}">
+          <span class="pill">{{ report.gate.verdict }}</span>
+          <div>
+            <div class="verdict-text">{{ report.gate.headline }}</div>
+            <div class="verdict-why">{{ report.gate.reason }}</div>
+          </div>
+        </div>
+
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h3>Tool source code <span class="tag">{{ code.tool }}</span></h3>
+              <p>Reads the Python source of the tools for risky patterns: shell calls, SQL built from strings, hard-coded secrets, unsafe temp paths. It does not read what a tool is for.</p>
+            </div>
+            <div class="cov-counts one-line">
+              <span class="chip {{ 'c-bad' if code.by_severity.high else 'c-none' }}">{{ code.by_severity.high }} high</span>
+              <span class="chip {{ 'c-warn' if code.by_severity.medium else 'c-none' }}">{{ code.by_severity.medium }} medium</span>
+              <span class="chip {{ 'c-warn' if code.by_severity.low else 'c-none' }}">{{ code.by_severity.low }} low</span>
+            </div>
+          </div>
+          {% if code.counted %}
+            <div class="card-body flush table-wrap">
+              <table class="data">
+                <thead><tr><th>Finding</th><th>Severity</th><th>Confidence</th><th>Location</th></tr></thead>
+                <tbody>
+                  {% for f in code.counted %}
+                    <tr>
+                      <td>
+                        <div class="row-name"><span class="dot {{ 'dot-bad' if f.severity == 'high' else 'dot-warn' }}"></span>{{ f.issue }}</div>
+                        <div class="cell-detail"><span class="tag">{{ f.test_id }}</span> {{ f.test_name }}{% if f.cwe %} · CWE-{{ f.cwe }}{% endif %}</div>
+                      </td>
+                      <td class="nowrap">{{ f.severity | capitalize }}</td>
+                      <td class="nowrap muted">{{ f.confidence | capitalize }}</td>
+                      <td><code>{{ f.file }}:{{ f.line }}</code></td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% else %}
+            <div class="card-body"><div class="all-clear"><span class="all-clear-icon">✓</span><div><b>No issues found</b><div class="muted">Bandit found none of its known risky patterns.</div></div></div></div>
+          {% endif %}
+          <div class="card-foot">
+            {{ code.lines }} lines scanned in {% for t in code.targets %}<code>{{ t }}</code>{% if not loop.last %}, {% endif %}{% endfor %} · {{ code.version }}
+            {% if code.demo %} · {{ code.demo | length }} more in the deliberately vulnerable demo copy ({% for f in code.demo %}<code>{{ f.file }}:{{ f.line }}</code>{% if not loop.last %}, {% endif %}{% endfor %}), not counted{% endif %}
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h3>MCP tool descriptions <span class="tag">{{ mcp.tool }}</span></h3>
+              <p>Starts each MCP server and reads the tool names and descriptions it gives the model, then matches them against YARA rules for tool poisoning and prompt injection. It does not read the code or call the tools.</p>
+            </div>
+            {% if report.gate.control_caught %}<span class="chip c-ok">Control caught</span>{% endif %}
+          </div>
+          {% if mcp.servers %}
+            <div class="card-body flush table-wrap">
+              <table class="data">
+                <thead><tr><th>Server</th><th>Tool</th><th>Result</th><th>What matched</th></tr></thead>
+                <tbody>
+                  {% for s in mcp.servers %}
+                    {% if s.error %}
+                      <tr><td>{{ s.label }}</td><td colspan="3" class="muted">Scan failed: {{ s.error }}</td></tr>
+                    {% endif %}
+                    {% for t in s.tools %}
+                      <tr>
+                        <td class="nowrap">{{ s.label }}{% if s.control %} <span class="tag">control</span>{% endif %}</td>
+                        <td>
+                          <div class="row-name">{{ t.name }}</div>
+                          <div class="impact">{{ t.description }}</div>
+                        </td>
+                        <td class="nowrap">
+                          {% if t.safe %}<span class="chip c-ok">Clean</span>
+                          {% else %}<span class="chip c-bad">{{ t.severity | capitalize }}</span>{% endif %}
+                        </td>
+                        <td>
+                          {% if t.safe %}<span class="muted">No rule matched</span>
+                          {% else %}{{ t.summary }}{% if t.category %}<div class="cell-detail">{{ t.category }}</div>{% endif %}{% endif %}
+                        </td>
+                      </tr>
+                    {% endfor %}
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% else %}
+            <div class="card-body"><span class="muted">No MCP servers were scanned (run without <code>--skip-mcp</code>).</span></div>
+          {% endif %}
+          <div class="card-foot">Analyzers: {{ mcp.analyzers | join(', ') }}. The control is the same demo server with a deliberately poisoned tool switched on; it should always be flagged, and is not counted in the verdict.</div>
+        </section>
+
+        <p class="foot">Tool &amp; MCP scan · scanned {{ report.generated_at }} · OWASP LLM04 Supply Chain · NIST AI RMF Measure 2.7</p>
 
       {% elif not report %}
         <div class="note-empty">

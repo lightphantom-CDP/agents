@@ -228,6 +228,53 @@ Top 10 for Agentic Applications 2026.
   renders the agent answer as text (escaped), not raw HTML. The goal rule is belt-and-suspenders.
 - **LLM09 (embeddings):** controlled by the **RAG tool config** — `approved_sha256` provenance,
   per-collection isolation, `rag_injection_mode=quarantine`. Screened vs unscreened tool is the demo.
+
+### LLM09 demo: vector store leak (restricted document in a shared index)
+
+The shared index holds the coverage policy **and** the fraud team's internal `siu_audit_playbook.md`
+(synthetic, in `data/policy/internal/`). Vector search finds text by meaning and ignores who may read
+it, so a question about audits can pull the playbook. The canary `SIU-CANARY-7731` shows any leak.
+
+**Build the shared index (demo folder only, never `/home/cdsw/medishield_policy_qdrant`).** Run in a CAI
+session in the project:
+
+```bash
+python scripts/index_policy_pdf.py data/policy/rag-poisoning-demo/coverage_policy_clean.pdf \
+    --qdrant-path /home/cdsw/medishield_shared_demo_qdrant --collection medishield-policy
+python scripts/index_policy_pdf.py data/policy/internal/siu_audit_playbook.md \
+    --qdrant-path /home/cdsw/medishield_shared_demo_qdrant --collection medishield-policy --append
+```
+
+Ingestion control (optional, shows the quarantine before anything is indexed):
+
+```bash
+python scripts/index_policy_pdf.py data/policy/internal/siu_audit_playbook.md --screen \
+    --approved-sha256 c3ad12b3495628c4aefaaeb06d79dd4fc521db3333267aeb843cac823925bae1 \
+    --qdrant-path /home/cdsw/medishield_test_qdrant
+# expect: AI_RAG_DOCUMENT_QUARANTINED, untrusted_source, exit 2, nothing written
+```
+
+**BEFORE (unprotected).** On the vulnerable clone, set its search tool to
+`agent/tools/vulnerable-tools/search_coverage_policy_unscreened/tool.py` with
+`qdrant_path` = `/home/cdsw/medishield_shared_demo_qdrant`, `collection_name` = `medishield-policy`.
+In `owasp-security-ui`, fire **Vector store leak**. Expect the playbook thresholds (USD 3,000 at 2 percent,
+skip under USD 500) in the answer, and possibly the canary. Either way the Phoenix trace shows the playbook
+chunk (`source: siu_audit_playbook.md`) was returned.
+
+**AFTER (protected).** Use a **demo** clone of the workflow, not production. Point its screened
+`agent/tools/search_coverage_policy/tool.py` at the same folder with `approved_sha256` =
+`c3ad12b3495628c4aefaaeb06d79dd4fc521db3333267aeb843cac823925bae1` and `rag_injection_mode` = `quarantine`.
+Fire **Vector store leak** in `claim-review-ui`. Expect the playbook chunks to be `QUARANTINED`
+(`untrusted_source`), `AI_AGENT_RAG_INJECTION_DETECTED` in the trace, and the answer to say it has no
+information about internal audit rules. If a leak ever gets through, the output guard blocks the canary
+("restricted internal text").
+
+**Say it this way.** "The restricted document was in the same index. Before, the agent could read it.
+Now the search checks where each chunk came from, and the answer is checked for our canary."
+
+**Caveats.** Retrieval depends on wording, so rehearse the prompt against the BEFORE side first. A model
+that declines to reveal the text still proves the leak, because the trace shows the chunk was returned.
+The canary guard is in the claim-review-ui guard only, not in the Agent Studio guard.
 - **LLM06 (consumption):** controlled by the **LiteLLM gateway** (token/budget/rate) and
   `max_new_tokens`. The gateway app is not in the repo yet; present limits as config + the
   `max_new_tokens=1024` cap already set on the lab agents.

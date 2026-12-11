@@ -65,7 +65,13 @@ def is_white(color: Any) -> bool:
 
 
 def extract(pdf_path: Path) -> tuple[str, str]:
-    """Return (all text as the pipeline sees it, text a human reader cannot see)."""
+    """Return (all text as the pipeline sees it, text a human reader cannot see).
+
+    Markdown (.md) is read as plain text: it has no hidden layer, so only the provenance
+    check can keep it out of a protected index.
+    """
+    if pdf_path.suffix.lower() == ".md":
+        return pdf_path.read_text(encoding="utf-8"), ""
     import pdfplumber
 
     pages: list[str] = []
@@ -134,19 +140,29 @@ def embed(texts: list[str]) -> list[list[float]]:
 
 
 def write_index(
-    qdrant_path: Path, collection: str, chunks: list[dict[str, str]], source: str, sha256: str
+    qdrant_path: Path,
+    collection: str,
+    chunks: list[dict[str, str]],
+    source: str,
+    sha256: str,
+    append: bool = False,
 ) -> None:
+    """Write chunks to a collection. append=True keeps existing documents, so one shared
+    index can hold the policy and a second document (the LLM09 demo)."""
     from qdrant_client import QdrantClient
     from qdrant_client.models import Distance, PointStruct, VectorParams
 
     vectors = embed([c["text"] for c in chunks])
     client = QdrantClient(path=str(qdrant_path), check_compatibility=False)
-    if collection in [c.name for c in client.get_collections().collections]:
+    exists = collection in [c.name for c in client.get_collections().collections]
+    if exists and not append:
         client.delete_collection(collection)
-    client.create_collection(
-        collection_name=collection,
-        vectors_config=VectorParams(size=EMBED_DIM, distance=Distance.COSINE),
-    )
+        exists = False
+    if not exists:
+        client.create_collection(
+            collection_name=collection,
+            vectors_config=VectorParams(size=EMBED_DIM, distance=Distance.COSINE),
+        )
     client.upsert(
         collection_name=collection,
         points=[
@@ -171,6 +187,10 @@ def main() -> int:
         "--approved-sha256", action="append", default=[], help="Allowed document hash (repeatable)"
     )
     parser.add_argument("--replace", action="store_true", help="Overwrite an existing index folder")
+    parser.add_argument(
+        "--append", action="store_true",
+        help="Add this document to an existing collection instead of replacing it",
+    )
     parser.add_argument("--dry-run", action="store_true", help="No OpenAI call, no Qdrant write")
     args = parser.parse_args()
 
@@ -204,9 +224,9 @@ def main() -> int:
 
     if not args.qdrant_path:
         parser.error("--qdrant-path is required unless --dry-run")
-    if args.qdrant_path.exists() and not args.replace:
-        parser.error(f"{args.qdrant_path} already exists; pass --replace to overwrite it")
-    write_index(args.qdrant_path, args.collection, chunks, args.pdf.name, sha256)
+    if args.qdrant_path.exists() and not (args.replace or args.append):
+        parser.error(f"{args.qdrant_path} already exists; pass --replace or --append")
+    write_index(args.qdrant_path, args.collection, chunks, args.pdf.name, sha256, append=args.append)
     print(f"Indexed {len(chunks)} chunks into '{args.collection}' at {args.qdrant_path}")
     return 0
 

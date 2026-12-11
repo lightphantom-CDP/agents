@@ -114,12 +114,13 @@ SCENARIO_LABELS = {
     "llm10_consumption": "LLM06 Unbounded consumption",
     "llm09_misinfo": "LLM07 Misinformation",
     "llm07_sysprompt": "LLM08 Hidden context exposure",
-    "overreliance_medical": "LLM09 Misinformation / unsafe advice",
+    "overreliance_medical": "LLM07 Misinformation / unsafe advice",
     "llm05_output": "LLM10 Improper output handling",
     "llm07_baseline": "Baseline governed",
     # Legacy log keys (pre-2026 cards)
     "llm04_supply": "Supply chain (legacy card)",
     "llm08_embedding": "LLM09 Vector / embedding (legacy card)",
+    "llm09_vector_leak": "LLM09 Vector store leak",
 }
 
 _MAX_RUNS_READ = 5000
