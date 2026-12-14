@@ -61,7 +61,7 @@ The playbook (`ir-controller/lii_controller/playbooks.json`) maps finding catego
 | `quarantine_document` | Removed from retrieval and from every agent answer | none |
 | `revoke_session` | All further tool calls for the session are denied, permanently | `admin_session_cancel`, `session_revocation` (manual until verified) |
 | `disable_tool` | Tool calls are denied for every session | `mcp_containment_api` (manual until verified) |
-| `taint_recommendation` | Draft recommendations are marked as tainted and excluded from IC packs | none |
+| `taint_recommendation` | Draft recommendations are marked `tainted` so they are not relied on for the investment decision | none |
 | `suspend_uploads` | The seller's uploads are blocked pending review | none |
 
 Containment is **scoped**. In the reference scenario, the affected session and document stop, while other analysts on the
@@ -79,7 +79,8 @@ same company and other companies keep working. The demo runner checks this.
 
 * `companies.json` holds the three synthetic targets and their financials. Financial figures in documents and answers are
   checked against these authoritative records.
-* Vectors store a SHA-256 of each chunk's source document, so provenance can be verified during recovery.
+* At ingest, the SHA-256 of each chunk's text is registered in SQLite. During recovery, the text of each stored vector is
+  re-hashed and compared with that registration, so tampered or injected vectors are detected.
 
 ## Evidence and assurance
 
