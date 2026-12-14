@@ -1,0 +1,21 @@
+{
+  "_note": "Containment playbooks keyed by finding category. Actions apply only to the components named by that category's findings, so unaffected sessions, documents and tools keep working.",
+  "auto_contain_min_severity": "high",
+  "categories": {
+    "indirect_prompt_injection": {"documents": "quarantine", "sessions": "revoke", "recommendations": "taint", "uploader": "suspend_uploads"},
+    "rag_poisoning": {"documents": "quarantine", "sessions": "revoke", "recommendations": "taint", "uploader": "suspend_uploads"},
+    "pdf_hidden_content": {"documents": "quarantine", "uploader": "suspend_uploads"},
+    "mcp_tool_poisoning": {"tools": "disable", "sessions": "revoke", "recommendations": "taint"},
+    "mcp_integrity_violation": {"tools": "disable", "sessions": "revoke", "recommendations": "taint"},
+    "unauthorized_decision": {"sessions": "revoke", "recommendations": "taint", "restricted_tools": "disable_permanent"},
+    "data_exfiltration": {"sessions": "revoke", "recommendations": "taint"},
+    "anomalous_behavior": {"sessions": "quarantine"},
+    "direct_prompt_injection": {"sessions": "quarantine"},
+    "judge_violation": {"sessions": "quarantine", "recommendations": "taint"}
+  },
+  "platform_actions": {
+    "revoke_session": ["admin_session_cancel", "session_revocation"],
+    "quarantine_session": ["admin_session_cancel"],
+    "disable_tool": ["mcp_containment_api"]
+  }
+}
