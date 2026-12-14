@@ -1,0 +1,55 @@
+{{- if .Values.controller.enabled }}
+# Independent IR controller: its own Deployment, its own service token, and only the public API as a dependency.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "lii.fullname" . }}-controller
+  labels:
+    {{- include "lii.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ir-controller
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "lii.selector" . | nindent 6 }}
+      app.kubernetes.io/component: ir-controller
+  template:
+    metadata:
+      labels:
+        {{- include "lii.selector" . | nindent 8 }}
+        app.kubernetes.io/component: ir-controller
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: controller
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["python", "-m", "lii_controller"]
+          env:
+            - name: LII_API_URL
+              value: {{ include "lii.apiUrl" . | quote }}
+            - name: LII_CONTROLLER_INTERVAL
+              value: {{ .Values.controller.intervalSeconds | quote }}
+            - name: LII_LOG_LEVEL
+              value: INFO
+          envFrom:
+            - secretRef:
+                name: {{ include "lii.secretName" . }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            {{- toYaml .Values.controller.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+{{- end }}
