@@ -74,6 +74,8 @@ services:
       context: .
       dockerfile: frontend/Dockerfile
     restart: unless-stopped
+    environment:
+      LII_API_UPSTREAM: http://lii-api:8000
     depends_on:
       - lii-api
     ports:
