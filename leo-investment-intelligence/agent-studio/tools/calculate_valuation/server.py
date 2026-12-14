@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["mcp>=1.12", "httpx==0.28.1", "pydantic>=2.7"]
+# dependencies = ["mcp>=1.12,<2", "httpx==0.28.1", "pydantic>=2.7"]
 # ///
 """Agent Studio MCP server for the LII tool `calculate_valuation`.
 
