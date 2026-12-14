@@ -24,7 +24,7 @@ mcp-scanner = ["cisco-ai-mcp-scanner"]
 dev = ["pytest==8.3.4"]
 
 [tool.pytest.ini_options]
-pythonpath = [".", "../ir-controller"]
+pythonpath = [".", "../ir-controller", "../agent-studio/tools"]
 testpaths = ["tests"]
 filterwarnings = ["ignore::DeprecationWarning"]
 
