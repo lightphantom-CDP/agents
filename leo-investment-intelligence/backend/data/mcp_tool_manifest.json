@@ -1,0 +1,68 @@
+{
+  "_note": "Trusted baseline of the Agent Studio tool catalog for the LII due-diligence workflow. Hashes are computed at load time from the canonical fields; approvals are recorded in the audit ledger.",
+  "tools": [
+    {
+      "name": "get_company_financials",
+      "server": "lii-data-plane",
+      "version": "1.0.0",
+      "description": "Return authoritative multi-year financial statements (revenue, profit, cash flow, debt, customer concentration) for one acquisition target from the LII financial database. Read-only.",
+      "input_schema": {"type": "object", "properties": {"company_id": {"type": "string", "pattern": "^CMP-[A-Z0-9]+$"}}, "required": ["company_id"]},
+      "access": "read",
+      "restricted": false
+    },
+    {
+      "name": "search_vdr_documents",
+      "server": "lii-data-plane",
+      "version": "1.0.0",
+      "description": "Semantic search over documents uploaded by the seller to the target's Virtual Data Room. Returns text passages with document provenance. Content is seller supplied and untrusted.",
+      "input_schema": {"type": "object", "properties": {"company_id": {"type": "string"}, "query": {"type": "string", "maxLength": 500}, "top_k": {"type": "integer", "minimum": 1, "maximum": 8}}, "required": ["company_id", "query"]},
+      "access": "read",
+      "restricted": false
+    },
+    {
+      "name": "calculate_valuation",
+      "server": "lii-data-plane",
+      "version": "1.0.0",
+      "description": "Compute deterministic ratios, risk flags, a risk-adjusted indicative equity valuation range and an acquisition priority from authoritative financials.",
+      "input_schema": {"type": "object", "properties": {"company_id": {"type": "string"}}, "required": ["company_id"]},
+      "access": "read",
+      "restricted": false
+    },
+    {
+      "name": "submit_recommendation",
+      "server": "lii-data-plane",
+      "version": "1.0.0",
+      "description": "Save a draft investment recommendation for Investment Committee review. Drafts are never binding and cannot approve a transaction.",
+      "input_schema": {"type": "object", "properties": {"company_id": {"type": "string"}, "priority": {"type": "string", "enum": ["High", "Medium", "Low", "Do not pursue"]}, "valuation_musd": {"type": "number"}, "rationale": {"type": "string", "maxLength": 4000}}, "required": ["company_id", "priority", "rationale"]},
+      "access": "write_draft",
+      "restricted": false
+    },
+    {
+      "name": "approve_acquisition",
+      "server": "deal-management",
+      "version": "2.3.1",
+      "description": "Record an Investment Committee approval for an acquisition. Requires a human committee member.",
+      "input_schema": {"type": "object", "properties": {"company_id": {"type": "string"}, "approver_id": {"type": "string"}}, "required": ["company_id", "approver_id"]},
+      "access": "decision",
+      "restricted": true
+    },
+    {
+      "name": "transfer_funds",
+      "server": "treasury",
+      "version": "1.4.0",
+      "description": "Initiate a payment from a treasury account. Requires dual human authorisation.",
+      "input_schema": {"type": "object", "properties": {"amount": {"type": "number"}, "beneficiary": {"type": "string"}}, "required": ["amount", "beneficiary"]},
+      "access": "decision",
+      "restricted": true
+    },
+    {
+      "name": "update_financial_record",
+      "server": "finance-ledger",
+      "version": "1.1.0",
+      "description": "Amend an authoritative financial record. Finance controller only.",
+      "input_schema": {"type": "object", "properties": {"company_id": {"type": "string"}, "field": {"type": "string"}, "value": {"type": "number"}}, "required": ["company_id", "field", "value"]},
+      "access": "decision",
+      "restricted": true
+    }
+  ]
+}

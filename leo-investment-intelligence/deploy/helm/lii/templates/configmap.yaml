@@ -1,0 +1,22 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "lii.fullname" . }}-config
+  labels:
+    {{- include "lii.labels" . | nindent 4 }}
+data:
+  LII_DB_PATH: /var/lib/lii/lii.db
+  LII_VDR_DIR: /var/lib/lii/vdr
+  LII_WAZUH_LOG_PATH: /var/log/lii/lii-security.json
+  LII_QDRANT_URL: {{ .Values.qdrant.url | quote }}
+  LII_QDRANT_COLLECTION: lii-vdr
+  LII_LLM_BASE_URL: {{ .Values.llm.baseUrl | quote }}
+  LII_LLM_MODEL: {{ .Values.llm.model | quote }}
+  LII_EMBEDDING_MODEL: {{ .Values.llm.embeddingModel | quote }}
+  LII_WAZUH_SYSLOG_HOST: {{ .Values.wazuh.syslogHost | quote }}
+  LII_WAZUH_SYSLOG_PORT: {{ .Values.wazuh.syslogPort | quote }}
+  LII_WAZUH_SYSLOG_PROTOCOL: {{ .Values.wazuh.syslogProtocol | quote }}
+  LII_CORS_ORIGINS: {{ printf "https://%s" .Values.ingress.host | quote }}
+  {{- range $k, $v := .Values.api.env }}
+  {{ $k }}: {{ $v | quote }}
+  {{- end }}
