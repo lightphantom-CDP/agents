@@ -1,0 +1,85 @@
+# Local / single-host deployment. Secrets come from .env (copy .env.example and replace every value).
+#   docker compose up --build
+# Services: qdrant (vector store), lii-api (FastAPI), lii-controller (independent IR loop), frontend (nginx).
+# The Wazuh agent or manager is customer-owned: mount the `lii-log` volume into the agent's localfile
+# (see siem/wazuh/README.md) or point LII_WAZUH_SYSLOG_HOST at the manager.
+
+x-lii-env: &lii-env
+  LII_QDRANT_URL: http://qdrant:6333
+  LII_QDRANT_COLLECTION: lii-vdr
+  LII_INGEST_MODE: ${LII_INGEST_MODE:-observe}
+  LII_LLM_BASE_URL: ${LII_LLM_BASE_URL:-}
+  LII_LLM_API_KEY: ${LII_LLM_API_KEY:-}
+  LII_LLM_MODEL: ${LII_LLM_MODEL:-}
+  LII_EMBEDDING_MODEL: ${LII_EMBEDDING_MODEL:-}
+  LII_WAZUH_SYSLOG_HOST: ${LII_WAZUH_SYSLOG_HOST:-}
+  LII_WAZUH_SYSLOG_PORT: ${LII_WAZUH_SYSLOG_PORT:-514}
+  LII_WAZUH_SYSLOG_PROTOCOL: ${LII_WAZUH_SYSLOG_PROTOCOL:-tcp}
+  LII_DEMO_ATTACKS: ${LII_DEMO_ATTACKS:-true}
+  LII_CORS_ORIGINS: ${LII_CORS_ORIGINS:-http://localhost:8080}
+
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.12.1
+    restart: unless-stopped
+    volumes:
+      - qdrant-data:/qdrant/storage
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/6333"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  lii-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: lii-backend:0.1.0
+    restart: unless-stopped
+    depends_on:
+      qdrant:
+        condition: service_healthy
+    environment:
+      <<: *lii-env
+      LII_CONTROLLER_TOKEN: ${LII_CONTROLLER_TOKEN:?set LII_CONTROLLER_TOKEN in .env}
+      LII_TELEMETRY_TOKEN: ${LII_TELEMETRY_TOKEN:?set LII_TELEMETRY_TOKEN in .env}
+    volumes:
+      - lii-data:/var/lib/lii
+      - lii-log:/var/log/lii
+    ports:
+      - "127.0.0.1:8000:8000"
+
+  lii-controller:
+    image: lii-backend:0.1.0
+    restart: unless-stopped
+    depends_on:
+      lii-api:
+        condition: service_healthy
+    command: ["python", "-m", "lii_controller"]
+    environment:
+      LII_API_URL: http://lii-api:8000
+      LII_CONTROLLER_TOKEN: ${LII_CONTROLLER_TOKEN:?set LII_CONTROLLER_TOKEN in .env}
+      LII_CONTROLLER_INTERVAL: ${LII_CONTROLLER_INTERVAL:-3}
+      LII_LOG_LEVEL: INFO
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - lii-api
+    ports:
+      - "8080:8080"
+
+volumes:
+  qdrant-data:
+  lii-data:
+  lii-log:
