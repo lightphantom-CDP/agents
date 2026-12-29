@@ -18,7 +18,14 @@ export function Audit({ persona }: { persona: Persona }) {
           tone={report.data?.ledger.valid === false ? "bad" : "ok"}
         />
         <Stat label="Ledger entries" value={report.data?.ledger.entries ?? "-"} />
-        <Stat label="NIST outcomes evidenced" value={report.data?.outcomes.length ?? "-"} />
+        <Stat
+          label="NIST outcomes evidenced"
+          value={
+            report.data
+              ? `${report.data.outcomes.filter((o) => o.status === "evidenced").length} / ${report.data.outcomes.length}`
+              : "-"
+          }
+        />
       </div>
       <ErrorBanner message={report.error} />
 
