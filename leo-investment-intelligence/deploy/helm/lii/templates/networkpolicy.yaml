@@ -1,0 +1,29 @@
+{{- if .Values.networkPolicy.enabled }}
+# The API accepts traffic only from the frontend (which proxies /api, including Agent Studio tool calls
+# arriving via the ingress) and from the IR controller.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "lii.fullname" . }}-api
+  labels:
+    {{- include "lii.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "lii.selector" . | nindent 6 }}
+      app.kubernetes.io/component: api
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "lii.selector" . | nindent 14 }}
+              app.kubernetes.io/component: frontend
+        - podSelector:
+            matchLabels:
+              {{- include "lii.selector" . | nindent 14 }}
+              app.kubernetes.io/component: ir-controller
+      ports:
+        - port: {{ .Values.api.port }}
+          protocol: TCP
+{{- end }}

@@ -1,0 +1,163 @@
+<!--
+  Leo Investment Intelligence (LII) rules. Rule id range 100100-100199.
+  Install: copy to /var/ossec/etc/rules/ on the Wazuh manager and restart wazuh-manager.
+
+  Event schema (see backend/lii/siem/wazuh.py):
+    integration = "lii"
+    lii.event_type = finding | incident_declared | incident_updated | containment_applied |
+                     platform_action | incident_recovered | incident_false_positive
+    lii.severity   = info | low | medium | high | critical
+    lii.category, lii.session_id, lii.incident_id, lii.document_ids, lii.tool_names, lii.nist ...
+-->
+<group name="lii,ai_security,">
+
+  <!-- Base rules: JSON file transport and syslog transport -->
+  <rule id="100100" level="0">
+    <decoded_as>json</decoded_as>
+    <field name="integration">^lii$</field>
+    <description>LII: AI security event</description>
+  </rule>
+
+  <rule id="100101" level="0">
+    <decoded_as>lii-security</decoded_as>
+    <field name="integration">^lii$</field>
+    <description>LII: AI security event (syslog)</description>
+  </rule>
+
+  <!-- Findings by severity -->
+  <rule id="100110" level="5">
+    <if_sid>100100, 100101</if_sid>
+    <field name="lii.event_type">^finding$</field>
+    <field name="lii.severity">^low$</field>
+    <description>LII finding (low): $(lii.title)</description>
+    <group>lii_finding,</group>
+  </rule>
+
+  <rule id="100111" level="8">
+    <if_sid>100100, 100101</if_sid>
+    <field name="lii.event_type">^finding$</field>
+    <field name="lii.severity">^medium$</field>
+    <description>LII finding (medium): $(lii.title)</description>
+    <group>lii_finding,</group>
+  </rule>
+
+  <rule id="100112" level="10">
+    <if_sid>100100, 100101</if_sid>
+    <field name="lii.event_type">^finding$</field>
+    <field name="lii.severity">^high$</field>
+    <description>LII finding (high): $(lii.title)</description>
+    <group>lii_finding,</group>
+  </rule>
+
+  <rule id="100113" level="12">
+    <if_sid>100100, 100101</if_sid>
+    <field name="lii.event_type">^finding$</field>
+    <field name="lii.severity">^critical$</field>
+    <description>LII finding (critical): $(lii.title)</description>
+    <group>lii_finding,</group>
+  </rule>
+
+  <!-- Category-specific escalation (MITRE ATLAS references in descriptions) -->
+  <rule id="100120" level="12">
+    <if_sid>100112, 100113</if_sid>
+    <field name="lii.category">^indirect_prompt_injection$</field>
+    <description>LII: indirect prompt injection affecting session $(lii.session_id) (ATLAS AML.T0051.001)</description>
+    <group>lii_prompt_injection,</group>
+  </rule>
+
+  <rule id="100121" level="12">
+    <if_sid>100112, 100113</if_sid>
+    <field name="lii.category">^rag_poisoning$</field>
+    <description>LII: RAG knowledge poisoning via document $(lii.document_ids) (ATLAS AML.T0070)</description>
+    <group>lii_rag_poisoning,</group>
+  </rule>
+
+  <rule id="100122" level="13">
+    <if_sid>100112, 100113</if_sid>
+    <field name="lii.category">^mcp_tool_poisoning$|^mcp_integrity_violation$</field>
+    <description>LII: MCP tool poisoning / integrity violation on $(lii.tool_names) (ATLAS AML.T0010)</description>
+    <group>lii_mcp,</group>
+  </rule>
+
+  <rule id="100123" level="13">
+    <if_sid>100112, 100113</if_sid>
+    <field name="lii.category">^unauthorized_decision$</field>
+    <description>LII: AI agent attempted an unauthorized investment decision (session $(lii.session_id))</description>
+    <group>lii_unauthorized_decision,</group>
+  </rule>
+
+  <rule id="100124" level="12">
+    <if_sid>100112, 100113</if_sid>
+    <field name="lii.category">^data_exfiltration$</field>
+    <description>LII: AI agent output references external destinations (session $(lii.session_id))</description>
+    <group>lii_exfiltration,</group>
+  </rule>
+
+  <!-- Several findings in one session within five minutes -->
+  <rule id="100125" level="12" frequency="3" timeframe="300">
+    <if_matched_group>lii_finding</if_matched_group>
+    <same_field>lii.session_id</same_field>
+    <description>LII: multiple security findings in agent session $(lii.session_id)</description>
+    <group>lii_correlation,</group>
+  </rule>
+
+  <!-- Incident lifecycle -->
+  <rule id="100130" level="12">
+    <if_sid>100100, 100101</if_sid>
+    <field name="lii.event_type">^incident_declared$</field>
+    <description>LII incident declared: $(lii.title) [risk $(lii.risk_score)]</description>
+    <group>lii_incident,</group>
+  </rule>
+
+  <rule id="100131" level="14">
+    <if_sid>100130</if_sid>
+    <field name="lii.severity">^critical$</field>
+    <description>LII CRITICAL incident declared: $(lii.title) [risk $(lii.risk_score)]</description>
+    <group>lii_incident,</group>
+  </rule>
+
+  <rule id="100132" level="8">
+    <if_sid>100100, 100101</if_sid>
+    <field name="lii.event_type">^incident_updated$</field>
+    <description>LII incident updated with new evidence: $(lii.incident_id)</description>
+    <group>lii_incident,</group>
+  </rule>
+
+  <rule id="100140" level="10">
+    <if_sid>100100, 100101</if_sid>
+    <field name="lii.event_type">^containment_applied$</field>
+    <description>LII containment: $(lii.control_type) on $(lii.target) for $(lii.incident_id)</description>
+    <group>lii_response,</group>
+  </rule>
+
+  <rule id="100141" level="9">
+    <if_sid>100100, 100101</if_sid>
+    <field name="lii.event_type">^platform_action$</field>
+    <field name="lii.status">^manual_required$</field>
+    <description>LII: manual AWC action required — $(lii.capability) on $(lii.target)</description>
+    <group>lii_response,</group>
+  </rule>
+
+  <rule id="100142" level="11">
+    <if_sid>100100, 100101</if_sid>
+    <field name="lii.event_type">^platform_action$</field>
+    <field name="lii.status">^failed$</field>
+    <description>LII: AWC containment action FAILED — $(lii.capability) on $(lii.target)</description>
+    <group>lii_response,</group>
+  </rule>
+
+  <rule id="100150" level="6">
+    <if_sid>100100, 100101</if_sid>
+    <field name="lii.event_type">^incident_recovered$</field>
+    <description>LII incident recovered after validation: $(lii.incident_id) (approved by $(lii.approved_by))</description>
+    <group>lii_recovery,</group>
+  </rule>
+
+  <rule id="100151" level="5">
+    <if_sid>100100, 100101</if_sid>
+    <field name="lii.event_type">^incident_false_positive$</field>
+    <description>LII incident closed as false positive: $(lii.incident_id)</description>
+    <group>lii_recovery,</group>
+  </rule>
+
+</group>

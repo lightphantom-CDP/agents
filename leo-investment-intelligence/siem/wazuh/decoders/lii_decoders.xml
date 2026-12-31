@@ -1,0 +1,16 @@
+<!--
+  Leo Investment Intelligence (LII) decoders.
+
+  File transport: events are JSON lines collected with <log_format>json</log_format> and decoded by
+  Wazuh's built-in JSON decoder, so no custom decoder is needed for that path.
+
+  Syslog transport: lines look like
+    <164>1 2026-12-14T04:00:00.000Z lii-backend lii-security - - - lii-security: {"integration":"lii",...}
+  The decoder below extracts the JSON payload after the "lii-security: " marker.
+
+  Validate with:  /var/ossec/bin/wazuh-logtest
+-->
+<decoder name="lii-security">
+  <prematch>lii-security: </prematch>
+  <plugin_decoder offset="after_prematch">JSON_Decoder</plugin_decoder>
+</decoder>

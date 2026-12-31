@@ -1,0 +1,106 @@
+# Leo Investment Intelligence Helm values.
+# Secrets: set secrets.existingSecret to a Secret that holds LII_CONTROLLER_TOKEN and LII_TELEMETRY_TOKEN
+# (recommended, e.g. from External Secrets), or set secrets.controllerToken / secrets.telemetryToken for dev.
+
+image:
+  repository: lii-backend
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+
+frontendImage:
+  repository: lii-frontend
+  tag: "0.1.0"
+
+imagePullSecrets: []
+
+secrets:
+  existingSecret: ""
+  controllerToken: ""
+  telemetryToken: ""
+
+api:
+  # SQLite is single-writer: keep replicas at 1 with a ReadWriteOnce volume (strategy Recreate).
+  replicas: 1
+  port: 8000
+  resources:
+    requests: {cpu: 250m, memory: 512Mi}
+    limits: {cpu: "1", memory: 1Gi}
+  env:
+    LII_INGEST_MODE: observe
+    LII_INCIDENT_THRESHOLD: "70"
+    LII_DEMO_ATTACKS: "true"
+    LII_AUTO_MONITOR: "true"
+    LII_SEED_ON_START: "true"
+
+controller:
+  enabled: true
+  intervalSeconds: 3
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: 250m, memory: 256Mi}
+
+frontend:
+  enabled: true
+  port: 8080
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: 250m, memory: 128Mi}
+
+qdrant:
+  # Use an existing Qdrant (managed or CCF-provided) by URL. Leave empty to deploy nothing and use the in-memory store
+  # (not for production: vectors are lost on restart).
+  url: "http://qdrant:6333"
+  apiKeySecret: ""
+
+llm:
+  # Empty baseUrl = deterministic SimulatedLLM. Set to the AWC / Mistral OpenAI-compatible endpoint when configured.
+  baseUrl: ""
+  model: ""
+  embeddingModel: ""
+  apiKeySecret: ""
+  apiKeySecretKey: "api-key"
+
+wazuh:
+  syslogHost: ""
+  syslogPort: 514
+  syslogProtocol: tcp
+
+persistence:
+  data:
+    enabled: true
+    size: 5Gi
+    storageClass: ""
+  logs:
+    enabled: true
+    size: 2Gi
+    storageClass: ""
+
+ingress:
+  enabled: false
+  className: ""
+  host: lii.example.internal
+  annotations: {}
+  tls:
+    enabled: true
+    secretName: lii-tls
+
+networkPolicy:
+  enabled: true
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

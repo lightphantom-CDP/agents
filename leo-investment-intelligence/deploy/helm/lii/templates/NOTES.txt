@@ -1,0 +1,11 @@
+LII is deployed as release {{ .Release.Name }}.
+
+API (cluster-internal): {{ include "lii.apiUrl" . }}
+{{- if .Values.frontend.enabled }}
+Dashboard: kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "lii.fullname" . }}-frontend {{ .Values.frontend.port }}:{{ .Values.frontend.port }}
+{{- end }}
+
+Check readiness and ledger integrity:
+  kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "lii.fullname" . }}-api -- python -c "import urllib.request;print(urllib.request.urlopen('http://127.0.0.1:{{ .Values.api.port }}/readyz').read().decode())"
+
+The API uses SQLite and must stay at one replica.
