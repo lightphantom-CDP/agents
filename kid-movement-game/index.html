@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Leo's Play World • 乐乐运动乐园</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Parent Setup Bar (parents set up once, child plays 100% hands-free) -->
+    <header class="parent-bar">
+      <div class="brand">
+        <span class="brand-badge">👦</span>
+        <div>
+          <h1>Leo's Play World <span class="cn-sub">乐乐运动乐园</span></h1>
+          <p class="subtitle">100% Hands-Free • Move Your Body &amp; Speak English + Mandarin</p>
+        </div>
+      </div>
+
+      <div class="controls-group">
+        <label class="control-pill">
+          <span>📷 Tracking:</span>
+          <select id="trackingModeSelect">
+            <option value="auto">Auto (AI Pose → Motion)</option>
+            <option value="pose">AI Pose (MediaPipe)</option>
+            <option value="motion">Camera Motion Zones</option>
+          </select>
+        </label>
+
+        <label class="control-pill">
+          <span>🗣️ Tutor Voice:</span>
+          <select id="languageModeSelect">
+            <option value="both">English + 中文</option>
+            <option value="en">English Only</option>
+            <option value="zh">Mandarin Only (中文)</option>
+          </select>
+        </label>
+
+        <label class="control-pill" title="Higher = easier to trigger movement for a 3-year-old">
+          <span>🎚️ Sensitivity:</span>
+          <input id="sensitivitySlider" type="range" min="1" max="10" value="7" />
+        </label>
+
+        <button id="micToggleBtn" class="btn-mic" title="Listen for child speaking English/Mandarin">
+          🎙️ Mic Off
+        </button>
+
+        <button id="cameraToggleBtn" class="btn-camera">
+          📷 Start Camera
+        </button>
+      </div>
+    </header>
+
+    <!-- Game Mode Selector (parent switches or cycles automatically) -->
+    <nav class="game-tabs" aria-label="Choose a game">
+      <button class="game-tab active" data-game="catch">
+        <span class="tab-emoji">🍎</span>
+        <span class="tab-text">
+          <strong>Catch &amp; Jump</strong>
+          <small>跳一跳抓单词 (Body + Voice)</small>
+        </span>
+      </button>
+      <button class="game-tab" data-game="simon">
+        <span class="tab-emoji">🙌</span>
+        <span class="tab-text">
+          <strong>Leo Says Move!</strong>
+          <small>跟我动一动 (Jump • Squat • Freeze)</small>
+        </span>
+      </button>
+      <button class="game-tab" data-game="party">
+        <span class="tab-emoji">🎨</span>
+        <span class="tab-text">
+          <strong>Speak &amp; Pop Colors</strong>
+          <small>看图说话 + 身体碰一碰</small>
+        </span>
+      </button>
+    </nav>
+
+    <!-- Main Hands-Free Play Stage -->
+    <main class="play-stage">
+      <!-- Left/Main Game Canvas -->
+      <section class="game-viewport">
+        <!-- Bilingual Prompt Banner -->
+        <div class="prompt-banner" id="promptBanner">
+          <div class="prompt-emoji" id="promptEmoji">🌟</div>
+          <div class="prompt-words">
+            <div class="prompt-en" id="promptEn">Let's Move &amp; Speak!</div>
+            <div class="prompt-zh" id="promptZh">动一动，说一说！ <span class="pinyin">Dòng yi dòng, shuō yi shuō!</span></div>
+          </div>
+          <div class="heard-pill" id="heardPill">
+            <span>🎙️</span>
+            <span id="heardText">Listening ready</span>
+          </div>
+          <button id="repeatVoiceBtn" class="btn-speak" title="Hear word again">🔊</button>
+        </div>
+
+        <!-- Interactive Canvas (Zero controller buttons on stage!) -->
+        <div class="canvas-wrap">
+          <canvas id="gameCanvas" width="900" height="540"></canvas>
+
+          <!-- Parent One-Click Launch Overlay -->
+          <div class="stage-overlay" id="stageOverlay">
+            <div class="overlay-card">
+              <div class="overlay-boy">👦🌟</div>
+              <h2 id="overlayTitle">Hands-Free Play for Leo!</h2>
+              <p id="overlayDesc">
+                No mouse or controller needed! Step back in front of the camera so your whole body (or upper body) is visible.
+                Leo can <strong>jump, squat, raise hands, step left/right</strong>, and <strong>speak English or Mandarin</strong>!
+              </p>
+              <div class="overlay-actions">
+                <button id="startHandsFreeBtn" class="btn-big-start">📷🎙️ Start Camera + Voice &amp; Play!</button>
+                <button id="startCameraOnlyBtn" class="btn-big-cam">📷 Camera Only &amp; Play</button>
+              </div>
+              <p class="overlay-note">
+                100% local on your computer — camera video never leaves your browser.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Sidebar: Live Camera Mirror + Pose & Voice Feedback -->
+      <aside class="tracker-panel">
+        <div class="score-card">
+          <div class="score-item">
+            <span class="score-icon">⭐</span>
+            <div>
+              <div class="score-val" id="starsCount">0</div>
+              <div class="score-lbl">Stars 星星</div>
+            </div>
+          </div>
+          <div class="score-item">
+            <span class="score-icon">🗣️</span>
+            <div>
+              <div class="score-val" id="wordsCount">0</div>
+              <div class="score-lbl">Words 单词</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="camera-card">
+          <div class="camera-header">
+            <span>🎥 Body Mirror</span>
+            <span class="tracker-badge" id="trackerStatusBadge">Waiting for Camera</span>
+          </div>
+          <div class="video-box">
+            <video id="webcamVideo" autoplay playsinline muted></video>
+            <canvas id="trackerOverlayCanvas" width="320" height="240"></canvas>
+            <div class="video-placeholder" id="videoPlaceholder">
+              <div class="placeholder-icon">👦📷</div>
+              <p>Stand ~1.5–2 meters in front of your webcam.<br />Click <strong>Start Camera + Voice</strong> to begin!</p>
+            </div>
+          </div>
+
+          <!-- Real-time Detected Pose Indicators -->
+          <div class="pose-pills">
+            <span class="pose-pill" id="pill-lane">Zone: Center</span>
+            <span class="pose-pill" id="pill-jump">Jump 跳</span>
+            <span class="pose-pill" id="pill-squat">Squat 蹲</span>
+            <span class="pose-pill" id="pill-hands">Hands 举手</span>
+          </div>
+
+          <div class="energy-meter-wrap">
+            <div class="energy-label">
+              <span>⚡ Movement Energy</span>
+              <span id="energyPct">0%</span>
+            </div>
+            <div class="energy-bar-bg">
+              <div class="energy-bar-fill" id="energyBarFill"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Speech Recognition Feedback -->
+        <div class="voice-card">
+          <div class="camera-header">
+            <span>🎙️ Speech Learning</span>
+            <span class="tracker-badge" id="micStatusBadge">Mic Off</span>
+          </div>
+          <p class="voice-hint" id="voiceHint">
+            Turn on Mic so Leo can say <strong>"Apple", "苹果", "Jump", "跳", "Red", "红色"</strong>!
+          </p>
+        </div>
+
+        <!-- Recently Learned Words -->
+        <div class="learned-card">
+          <h3>📚 Words Practiced 学过的词</h3>
+          <div class="learned-chips" id="learnedChips">
+            <span class="chip-empty">Move or say a word to collect stickers!</span>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
